@@ -1,0 +1,13 @@
+.plugin-admin .plugin-button {
+  min-height: 44px; padding: .5rem .9rem; border: 1px solid #64748b; border-radius: 6px;
+  background: Canvas; color: CanvasText; font: inherit; font-weight: 600; cursor: pointer;
+}
+.plugin-admin .plugin-button--primary { background: #0f766e; border-color: #0f766e; color: white; }
+.plugin-admin .plugin-button--danger { background: #fef2f2; border-color: #b91c1c; color: #991b1b; }
+.plugin-admin button:disabled { opacity: .6; cursor: not-allowed; }
+.plugin-admin select {
+  appearance: auto; min-height: 44px; padding-inline: .75rem; border: 1px solid #64748b;
+  border-radius: 6px; background-color: Canvas; color: CanvasText; cursor: pointer;
+}
+.plugin-admin :focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }
+.plugin-admin a[href] { text-decoration: underline; text-underline-offset: .16em; }

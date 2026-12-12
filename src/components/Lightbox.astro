@@ -1,0 +1,172 @@
+---
+/**
+ * Accessible image lightbox dialog for `.prose` images.
+ */
+---
+
+<dialog class="lightbox-dialog" id="image-lightbox" aria-label="拡大画像プレビュー">
+	<div class="lightbox-dialog__inner">
+		<button
+			type="button"
+			class="lightbox-dialog__close"
+			id="image-lightbox-close"
+			aria-label="閉じる"
+		>
+			<svg
+				viewBox="0 0 24 24"
+				width="20"
+				height="20"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				<path d="M18 6 6 18" />
+				<path d="m6 6 12 12" />
+			</svg>
+		</button>
+		<figure class="lightbox-dialog__figure">
+			<img class="lightbox-dialog__img" id="image-lightbox-img" src="" alt="" />
+			<figcaption class="lightbox-dialog__caption" id="image-lightbox-caption" hidden />
+		</figure>
+	</div>
+</dialog>
+
+<script>
+	const dialog = document.getElementById("image-lightbox") as HTMLDialogElement | null;
+	const dialogImg = document.getElementById("image-lightbox-img") as HTMLImageElement | null;
+	const dialogCaption = document.getElementById("image-lightbox-caption");
+	const closeBtn = document.getElementById("image-lightbox-close");
+
+	if (dialog && dialogImg && dialogCaption && closeBtn) {
+		const openLightbox = (img: HTMLImageElement) => {
+			dialogImg.src = img.currentSrc || img.src;
+			dialogImg.alt = img.alt || "";
+
+			const figure = img.closest("figure");
+			const figcaption = figure?.querySelector("figcaption")?.textContent?.trim();
+			const captionText = figcaption || img.alt?.trim() || "";
+
+			if (captionText) {
+				dialogCaption.textContent = captionText;
+				dialogCaption.removeAttribute("hidden");
+			} else {
+				dialogCaption.textContent = "";
+				dialogCaption.setAttribute("hidden", "");
+			}
+
+			dialog.showModal();
+		};
+
+		const closeLightbox = () => {
+			if (dialog.open) dialog.close();
+		};
+
+		document.querySelectorAll<HTMLImageElement>(".prose img").forEach((img) => {
+			if (img.closest("a")) return;
+			img.classList.add("is-zoomable");
+			img.tabIndex = 0;
+			img.setAttribute("role", "button");
+			img.setAttribute(
+				"aria-label",
+				img.alt ? `${img.alt} を拡大表示` : "画像を拡大表示",
+			);
+
+			img.addEventListener("click", () => openLightbox(img));
+			img.addEventListener("keydown", (e) => {
+				if (e.key === "Enter" || e.key === " ") {
+					e.preventDefault();
+					openLightbox(img);
+				}
+			});
+		});
+
+		closeBtn.addEventListener("click", closeLightbox);
+		dialog.addEventListener("click", (e) => {
+			if (e.target === dialog) closeLightbox();
+		});
+		dialog.addEventListener("close", () => {
+			dialogImg.src = "";
+		});
+	}
+</script>
+
+<style>
+	.lightbox-dialog {
+		margin: auto;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		max-width: min(92vw, 1200px);
+		max-height: 92vh;
+		overflow: visible;
+	}
+
+	.lightbox-dialog::backdrop {
+		background: rgba(0, 0, 0, 0.82);
+		backdrop-filter: blur(4px);
+	}
+
+	.lightbox-dialog__inner {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+	}
+
+	.lightbox-dialog__close {
+		position: fixed;
+		top: 1rem;
+		right: 1rem;
+		z-index: 10;
+		display: grid;
+		place-items: center;
+		width: 40px;
+		height: 40px;
+		padding: 0;
+		border: 1px solid rgba(255, 255, 255, 0.25);
+		border-radius: 999px;
+		background: rgba(20, 20, 20, 0.78);
+		color: #fff;
+		cursor: pointer;
+		transition: background-color 0.15s ease;
+	}
+
+	.lightbox-dialog__close:hover {
+		background: rgba(20, 20, 20, 0.95);
+	}
+
+	.lightbox-dialog__close:focus-visible {
+		outline: 2px solid #fff;
+		outline-offset: 2px;
+	}
+
+	.lightbox-dialog__figure {
+		margin: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.75rem;
+	}
+
+	.lightbox-dialog__img {
+		display: block;
+		max-width: 92vw;
+		max-height: 82vh;
+		width: auto;
+		height: auto;
+		object-fit: contain;
+		border-radius: var(--radius-sm);
+		box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
+	}
+
+	.lightbox-dialog__caption {
+		max-width: 72ch;
+		color: rgba(255, 255, 255, 0.9);
+		font-size: var(--font-size-sm);
+		line-height: var(--leading-normal);
+		text-align: center;
+	}
+</style>

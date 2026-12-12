@@ -1,0 +1,55 @@
+---
+import { homeHeroSrcset } from "./home-hero-image";
+interface Props {
+  title: string;
+  tagline?: string | null;
+}
+const { title, tagline } = Astro.props;
+---
+<div class="band home-hero">
+  <img
+    data-home-hero-image
+    alt=""
+    fetchpriority="high"
+    sizes="100vw"
+    srcset={homeHeroSrcset}
+    src="/hero/random-1280.webp"
+  />
+  <div class="frame">
+    <h1>{title}</h1>
+    {tagline && <p>{tagline}</p>}
+  </div>
+</div>
+<style>
+  .home-hero {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    align-items: center;
+    min-height: clamp(11rem, 22vw, 17rem);
+    padding-block: 1.5rem;
+    overflow: hidden;
+    background: #101a29;
+    color: white;
+  }
+  .home-hero :global(img) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: -2;
+  }
+  .home-hero::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(90deg, #10172280, transparent 70%);
+  }
+  h1 { margin: 0; color: inherit; font-size: clamp(2rem, 4vw, 3.75rem); line-height: 1.1; }
+  p { margin: .5rem 0 0; color: inherit; }
+  @media (max-width: 600px) {
+    .home-hero::before { background: linear-gradient(90deg, #101722ed, #101722bf 45%, transparent); }
+  }
+</style>

@@ -1,0 +1,55 @@
+---
+import type { MarkProps } from "astro-portabletext/types";
+
+export type Props = MarkProps<{ href?: string }>;
+
+const { node, index: _index, isInline: _isInline, ...attrs } = Astro.props;
+const href = node?.markDef?.href ?? "";
+
+function isExternalHref(rawHref: string, siteHostname: string): boolean {
+	if (!rawHref || !/^(https?:)?\/\//i.test(rawHref)) return false;
+	try {
+		const url = new URL(rawHref.startsWith("//") ? `https:${rawHref}` : rawHref);
+		const stripWww = (h: string) => h.toLowerCase().replace(/^www\./, "");
+		return stripWww(url.hostname) !== stripWww(siteHostname);
+	} catch {
+		return false;
+	}
+}
+
+const isExternal = isExternalHref(href, Astro.url.hostname);
+---
+
+{
+	isExternal ? (
+		<a
+			href={href}
+			target="_blank"
+			rel="noopener noreferrer"
+			class="external-link"
+			{...attrs}
+		>
+			<slot />
+			<svg
+				class="external-link__icon"
+				viewBox="0 0 24 24"
+				width="12"
+				height="12"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				<path d="M15 3h6v6" />
+				<path d="M10 14 21 3" />
+				<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+			</svg>
+		</a>
+	) : (
+		<a href={href} {...attrs}>
+			<slot />
+		</a>
+	)
+}

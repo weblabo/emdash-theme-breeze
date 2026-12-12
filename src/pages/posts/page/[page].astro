@@ -1,0 +1,7 @@
+---
+import Archive from "../index.astro";
+const value = Astro.params.page ?? "";
+if (value === "1") return Astro.redirect("/posts", 301);
+if (!/^[1-9][0-9]{0,8}$/.test(value)) return new Response("Not found", { status: 404 });
+---
+<Archive />

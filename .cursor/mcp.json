@@ -1,0 +1,12 @@
+{
+	"mcpServers": {
+		"emdash-docs": {
+			"type": "http",
+			"url": "https://docs.emdashcms.com/mcp"
+		},
+		"my-emdash-site": {
+			"type": "http",
+			"url": "https://my-emdash-site.weblabo.workers.dev/_emdash/api/mcp"
+		}
+	}
+}

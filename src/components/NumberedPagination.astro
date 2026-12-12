@@ -1,0 +1,23 @@
+---
+interface Props { basePath: string; page: number; last: number; }
+const {basePath, page, last} = Astro.props;
+const numbers = [...new Set([1, page - 1, page, page + 1, last])].filter(n => n >= 1 && n <= last).sort((a,b) => a-b);
+const href = (n:number) => n === 1 ? basePath : basePath + "/page/" + n;
+---
+{last > 1 && (
+<nav class="numbered" aria-label="記事一覧のページ送り">
+                {page > 1 && <a rel="prev" href={href(page-1)}>前へ</a>}
+                {numbers.map((n,i) => <>
+                  {i > 0 && n - numbers[i-1] > 1 && <span aria-hidden="true">…</span>}
+                  {n === page ? <strong aria-current="page">{n}</strong> : <a aria-label={n + "ページ目"} href={href(n)}>{n}</a>}
+                </>)}
+                {page < last && <a rel="next" href={href(page+1)}>次へ</a>}
+              </nav>
+)}
+<style>
+.numbered { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:.4rem; margin-block-start:2rem; }
+.numbered a,.numbered strong { display:grid; place-items:center; min-width:2.75rem; min-height:2.75rem; padding-inline:.45rem; border:1px solid currentColor; }
+.numbered strong { color:white; background:#17334a; }
+.numbered a:any-link { text-decoration:none; }
+.numbered a:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+</style>

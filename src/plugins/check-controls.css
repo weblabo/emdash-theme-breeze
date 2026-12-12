@@ -1,0 +1,12 @@
+.plugin-check-header, .plugin-check-results-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+}
+.plugin-check-header { gap: 12px; margin-bottom: 16px; }
+.plugin-check-results-bar { gap: 8px; margin-bottom: 14px; }
+.plugin-admin select.plugin-check-filter { width: auto; max-width: 100%; padding: 8px 10px; font-size: 14px; }
+.plugin-check-header h1 { margin: 0; font-size: 24px; font-weight: 700; }
+.plugin-check-header p { margin: 4px 0 0; color: #64748b; font-size: 13px; }
+.plugin-check-results-bar h2 { margin: 0; font-size: 16px; font-weight: 700; }

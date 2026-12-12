@@ -1,0 +1,402 @@
+---
+/**
+ * Custom Portable Text Code block with syntax highlighting, wrapped lines,
+ * aligned line numbers, sharp monospace typography, and a copy button.
+ */
+import Prism from "prismjs";
+import "prismjs/components/prism-typescript";
+import "prismjs/components/prism-jsx";
+import "prismjs/components/prism-tsx";
+import "prismjs/components/prism-css";
+import "prismjs/components/prism-json";
+import "prismjs/components/prism-bash";
+import "prismjs/components/prism-yaml";
+import "prismjs/components/prism-markdown";
+import "prismjs/components/prism-sql";
+import "prismjs/components/prism-python";
+
+export interface Props {
+	node: {
+		_type: "code";
+		_key?: string;
+		code: string;
+		language?: string;
+		filename?: string;
+	};
+}
+
+const { node } = Astro.props;
+
+if (!node?.code) {
+	return null;
+}
+
+const { code, language, filename } = node;
+const normalizedCode = code.replace(/\r\n/g, "\n").replace(/\n$/, "");
+
+const LANG_ALIASES: Record<string, string> = {
+	js: "javascript",
+	mjs: "javascript",
+	cjs: "javascript",
+	ts: "typescript",
+	mts: "typescript",
+	sh: "bash",
+	shell: "bash",
+	zsh: "bash",
+	yml: "yaml",
+	html: "markup",
+	astro: "markup",
+	xml: "markup",
+	svg: "markup",
+	py: "python",
+	md: "markdown",
+};
+
+const rawLang = (language || "").toLowerCase().trim();
+const resolvedLang = LANG_ALIASES[rawLang] || rawLang;
+const grammar = resolvedLang ? Prism.languages[resolvedLang] : undefined;
+
+function escapeHtml(str: string): string {
+	return str
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;");
+}
+
+function splitHighlightedLines(html: string): string[] {
+	const rawLines = html.split("\n");
+	const openTags: string[] = [];
+	return rawLines.map((line) => {
+		const prefix = openTags.join("");
+		const tagRegex = /<\/?span(?:\s[^>]*)?>/gi;
+		let match: RegExpExecArray | null;
+		while ((match = tagRegex.exec(line)) !== null) {
+			if (match[0].startsWith("</")) {
+				openTags.pop();
+			} else {
+				openTags.push(match[0]);
+			}
+		}
+		const suffix = "</span>".repeat(openTags.length);
+		return prefix + line + suffix;
+	});
+}
+
+const highlightedHtml = grammar
+	? Prism.highlight(normalizedCode, grammar, resolvedLang)
+	: escapeHtml(normalizedCode);
+
+const highlightedLines = splitHighlightedLines(highlightedHtml);
+const languageClass = resolvedLang ? `language-${resolvedLang}` : "";
+const langLabel = (language || resolvedLang || "CODE").toUpperCase();
+const cleanFilename = filename?.trim() || undefined;
+const regionLabel = cleanFilename || (language ? `Code: ${language}` : "Code");
+---
+
+<div class="code-block">
+	<div class="code-block__header">
+		<div class="code-block__meta">
+			{cleanFilename && <span class="code-block__filename">{cleanFilename}</span>}
+			<span class="code-block__lang">{langLabel}</span>
+		</div>
+		<button
+			type="button"
+			class="code-block__copy"
+			data-code-copy
+			data-code={normalizedCode}
+			aria-label="コードをコピー"
+		>
+			<svg
+				class="code-block__copy-icon"
+				viewBox="0 0 24 24"
+				width="14"
+				height="14"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				<rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+				<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+			</svg>
+			<svg
+				class="code-block__check-icon"
+				viewBox="0 0 24 24"
+				width="14"
+				height="14"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				<polyline points="20 6 9 17 4 12" />
+			</svg>
+			<span class="code-block__copy-text">コピー</span>
+		</button>
+	</div>
+	<pre
+		class:list={["code-block__pre", languageClass]}
+		tabindex="0"
+		role="region"
+		aria-label={regionLabel}
+	><code class:list={["code-block__grid", languageClass]}>{highlightedLines.map((lineHtml, i) => (
+		<Fragment>
+			<span class="code-block__num" aria-hidden="true">{i + 1}</span>
+			<span class="code-block__line" set:html={lineHtml || " "} />
+		</Fragment>
+	))}</code></pre>
+</div>
+
+<script>
+	document.querySelectorAll<HTMLButtonElement>("[data-code-copy]").forEach((btn) => {
+		if (btn.dataset.bound === "true") return;
+		btn.dataset.bound = "true";
+
+		let resetTimer: number | undefined;
+
+		btn.addEventListener("click", async () => {
+			const text = btn.dataset.code ?? "";
+			if (!text) return;
+
+			try {
+				await navigator.clipboard.writeText(text);
+			} catch {
+				const textarea = document.createElement("textarea");
+				textarea.value = text;
+				textarea.style.position = "fixed";
+				textarea.style.opacity = "0";
+				document.body.appendChild(textarea);
+				textarea.select();
+				document.execCommand("copy");
+				textarea.remove();
+			}
+
+			const labelEl = btn.querySelector(".code-block__copy-text");
+			btn.classList.add("is-copied");
+			if (labelEl) labelEl.textContent = "コピーしました";
+
+			window.clearTimeout(resetTimer);
+			resetTimer = window.setTimeout(() => {
+				btn.classList.remove("is-copied");
+				if (labelEl) labelEl.textContent = "コピー";
+			}, 2000);
+		});
+	});
+</script>
+
+<style>
+	.code-block {
+		margin: 1.5rem 0;
+		border: 1px solid var(--color-border);
+		border-radius: 0;
+		background: var(--color-fill);
+		overflow: hidden;
+	}
+
+	.code-block__header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--spacing-3);
+		padding: 0.45rem 0.875rem 0.45rem 1rem;
+		background: var(--color-fill-strong);
+		border-block-end: 1px solid var(--color-border);
+	}
+
+	.code-block__meta {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-width: 0;
+	}
+
+	.code-block__filename {
+		font-family: "SFMono-Regular", "Cascadia Mono", "Consolas", "Liberation Mono", ui-monospace, monospace;
+		font-size: 0.75rem;
+		font-weight: 600;
+		color: var(--color-text-secondary);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.code-block__lang {
+		font-family: "SFMono-Regular", "Cascadia Mono", "Consolas", "Liberation Mono", ui-monospace, monospace;
+		font-size: 0.6875rem;
+		font-weight: 600;
+		letter-spacing: 0.04em;
+		color: var(--color-muted);
+		flex-shrink: 0;
+	}
+
+	.code-block__copy {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		padding: 0.3rem 0.6rem;
+		border: 1px solid var(--color-border-strong);
+		border-radius: 3px;
+		background: var(--color-surface);
+		color: var(--color-text-secondary);
+		font-family: var(--font-body);
+		font-size: 0.75rem;
+		font-weight: 500;
+		line-height: 1;
+		cursor: pointer;
+		flex-shrink: 0;
+		transition:
+			color var(--transition-fast),
+			border-color var(--transition-fast),
+			background-color var(--transition-fast);
+	}
+
+	.code-block__copy svg {
+		display: block;
+		flex-shrink: 0;
+	}
+
+	.code-block__copy:hover {
+		color: var(--color-text);
+		border-color: var(--color-brand);
+	}
+
+	.code-block__copy:focus-visible {
+		outline: 2px solid var(--color-brand);
+		outline-offset: 2px;
+	}
+
+	.code-block__check-icon {
+		display: none;
+	}
+
+	.code-block__copy.is-copied {
+		color: var(--color-brand);
+		border-color: var(--color-brand);
+	}
+
+	.code-block__copy.is-copied .code-block__copy-icon {
+		display: none;
+	}
+
+	.code-block__copy.is-copied .code-block__check-icon {
+		display: block;
+	}
+
+	.code-block__pre {
+		margin: 0;
+		padding: 0;
+		background: transparent;
+		font-family: "SFMono-Regular", "Cascadia Mono", "Consolas", "Liberation Mono", ui-monospace, monospace;
+		font-size: 0.8125rem;
+		line-height: 1.65;
+		letter-spacing: -0.01em;
+		white-space: normal;
+	}
+
+	.code-block__pre:focus-visible {
+		outline: 2px solid var(--color-brand);
+		outline-offset: -2px;
+	}
+
+	.code-block__grid {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		padding: 0;
+		background: transparent;
+		color: var(--color-text);
+		font-family: inherit;
+		font-size: inherit;
+		line-height: inherit;
+		tab-size: 2;
+		-moz-tab-size: 2;
+	}
+
+	.code-block__num {
+		padding: 0 0.75rem 0 0.875rem;
+		border-inline-end: 1px solid var(--color-border);
+		background: color-mix(in srgb, var(--color-fill-strong) 45%, transparent);
+		color: var(--color-muted);
+		text-align: right;
+		font-variant-numeric: tabular-nums;
+		user-select: none;
+		min-width: 2.25ch;
+	}
+
+	.code-block__line {
+		padding: 0 1rem;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		word-break: break-word;
+		tab-size: 2;
+		-moz-tab-size: 2;
+	}
+
+	.code-block__grid > :nth-child(-n + 2) {
+		padding-block-start: 0.75rem;
+	}
+
+	.code-block__grid > :nth-last-child(-n + 2) {
+		padding-block-end: 0.75rem;
+	}
+
+	/* Syntax highlighting tokens (GitHub Light / Dark) */
+	.code-block :global(.token.comment),
+	.code-block :global(.token.prolog),
+	.code-block :global(.token.doctype),
+	.code-block :global(.token.cdata) {
+		color: light-dark(#6a737d, #8b949e);
+		font-style: italic;
+	}
+
+	.code-block :global(.token.punctuation) {
+		color: light-dark(#24292f, #c9d1d9);
+	}
+
+	.code-block :global(.token.property),
+	.code-block :global(.token.tag),
+	.code-block :global(.token.boolean),
+	.code-block :global(.token.number),
+	.code-block :global(.token.constant),
+	.code-block :global(.token.symbol),
+	.code-block :global(.token.deleted) {
+		color: light-dark(#0550ae, #79c0ff);
+	}
+
+	.code-block :global(.token.selector),
+	.code-block :global(.token.attr-name),
+	.code-block :global(.token.string),
+	.code-block :global(.token.char),
+	.code-block :global(.token.builtin),
+	.code-block :global(.token.inserted) {
+		color: light-dark(#0a3069, #a5d6ff);
+	}
+
+	.code-block :global(.token.operator),
+	.code-block :global(.token.entity),
+	.code-block :global(.token.url),
+	.code-block :global(.language-css .token.string),
+	.code-block :global(.style .token.string) {
+		color: light-dark(#cf222e, #ff7b72);
+	}
+
+	.code-block :global(.token.atrule),
+	.code-block :global(.token.attr-value),
+	.code-block :global(.token.keyword) {
+		color: light-dark(#cf222e, #ff7b72);
+	}
+
+	.code-block :global(.token.function),
+	.code-block :global(.token.class-name) {
+		color: light-dark(#8250df, #d2a8ff);
+	}
+
+	.code-block :global(.token.regex),
+	.code-block :global(.token.important),
+	.code-block :global(.token.variable) {
+		color: light-dark(#953800, #ffa657);
+	}
+</style>

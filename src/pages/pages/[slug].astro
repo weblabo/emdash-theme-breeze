@@ -1,0 +1,109 @@
+---
+import {
+	getEmDashEntry,
+	getSeoMeta,
+	decodeSlug,
+	getSiteSettings,
+} from "emdash";
+import { PortableText } from "emdash/ui";
+import PreviewAudit from "../../plugins/preview-audit/PreviewAudit.astro";
+import Base from "../../layouts/Base.astro";
+import Breadcrumb from "../../components/Breadcrumb.astro";
+import CodeBlock from "../../components/CodeBlock.astro";
+import FileBlock from "../../components/FileBlock.astro";
+import CalloutBlock from "../../components/CalloutBlock.astro";
+import CharacterBuildBlock from "../../components/CharacterBuildBlock.astro";
+import CharacterHeaderBlock from "../../components/CharacterHeaderBlock.astro";
+import TableBlock from "../../components/TableBlock.astro";
+import LinkMark from "../../components/LinkMark.astro";
+import Lightbox from "../../components/Lightbox.astro";
+import { resolveBlogSiteIdentity } from "../../utils/site-identity";
+import "../../styles/prose.css";
+
+const slug = decodeSlug(Astro.params.slug);
+
+if (!slug) {
+	return Astro.rewrite("/404");
+}
+
+const { entry: page, cacheHint, isPreview } = await getEmDashEntry("pages", slug);
+
+if (!page) {
+	return Astro.rewrite("/404");
+}
+
+if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
+const { siteTitle } = resolveBlogSiteIdentity(await getSiteSettings());
+const dynamicOgImage = `${Astro.url.origin}/og/${encodeURIComponent(slug)}.png`;
+const seo = getSeoMeta(page, {
+	siteTitle,
+	siteUrl: Astro.url.origin,
+	path: Astro.url.pathname.replace(/\/$/, ""),
+	defaultOgImage: dynamicOgImage,
+});
+---
+
+<Base
+	title={seo.title}
+	pageTitle={seo.ogTitle}
+	description={seo.description}
+	image={seo.ogImage}
+	canonical={seo.canonical}
+	robots={seo.robots}
+	content={{ collection: "pages", id: page.data.id, slug }}
+>
+	{isPreview && <PreviewAudit fixedPage />}
+	<article class="band page">
+		<div class="frame page__inner">
+			<Breadcrumb
+				items={[
+					{ label: "ホーム", href: "/" },
+					{ label: page.data.title || "ページ" },
+				]}
+			/>
+			<header class="page__header">
+				<h1 class="page__title" {...page.edit.title}>{page.data.title}</h1>
+			</header>
+
+			<div class="prose page__body" {...page.edit.content}>
+				<PortableText
+					value={page.data.content}
+					components={{
+						type: {
+							code: CodeBlock,
+							file: FileBlock,
+							callout: CalloutBlock,
+							table: TableBlock,
+							characterHeader: CharacterHeaderBlock,
+							characterBuild: CharacterBuildBlock,
+						},
+						mark: { link: LinkMark },
+					}}
+				/>
+			</div>
+		</div>
+	</article>
+	<Lightbox />
+</Base>
+
+<style>
+	.page {
+		padding-block: clamp(2.5rem, 1.5rem + 3vw, 4.5rem);
+	}
+
+	.page__inner {
+		max-width: var(--content-width);
+		margin-inline: auto;
+	}
+
+	.page__header {
+		margin-block-end: var(--spacing-8);
+	}
+
+	.page__title {
+		font-size: 2rem;
+		font-weight: 700;
+		line-height: 1.35;
+		letter-spacing: -0.02em;
+	}
+</style>

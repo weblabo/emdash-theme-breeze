@@ -1,0 +1,259 @@
+---
+interface Props {
+	url: string;
+	title: string;
+}
+
+const { url, title } = Astro.props;
+const encodedUrl = encodeURIComponent(url);
+const encodedTitle = encodeURIComponent(title);
+
+const xShareUrl = `https://x.com/intent/tweet?text=${encodedTitle}&url=${encodedUrl}`;
+const hatenaShareUrl = `https://b.hatena.ne.jp/entry/panel/?url=${encodedUrl}`;
+const facebookShareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`;
+const lineShareUrl = `https://social-plugins.line.me/lineit/share?url=${encodedUrl}`;
+const pocketShareUrl = `https://getpocket.com/save?url=${encodedUrl}&title=${encodedTitle}`;
+const shareLabelId = `share-label-${crypto.randomUUID()}`;
+---
+
+<div class="post-share" role="group" aria-labelledby={shareLabelId}>
+	<span class="post-share__label" id={shareLabelId}>この記事をシェア</span>
+	<div class="post-share__actions">
+		<a
+			href={xShareUrl}
+			target="_blank"
+			rel="noopener noreferrer"
+			class="post-share__icon-btn post-share__icon-btn--x"
+			aria-label="Xでシェアする"
+			title="Xでシェア"
+		>
+			<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+				<path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+			</svg>
+		</a>
+		<a
+			href={hatenaShareUrl}
+			target="_blank"
+			rel="noopener noreferrer"
+			class="post-share__icon-btn post-share__icon-btn--hatena"
+			aria-label="はてなブックマークに追加"
+			title="はてなブックマーク"
+		>
+			<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true">
+				<path d="M14.3 15.2c0 1.4-.4 2.4-1.3 3-.8.6-2 .9-3.6.9H4V5h5.1c1.6 0 2.8.3 3.5.9.7.6 1.1 1.4 1.1 2.5 0 .8-.2 1.4-.6 1.9-.4.5-.9.9-1.6 1.1.9.2 1.6.6 2.1 1.2.5.6.7 1.4.7 2.6zm-7.3-5h1.9c.7 0 1.2-.1 1.5-.4.3-.2.5-.6.5-1.1s-.2-.9-.5-1.1c-.3-.2-.8-.3-1.5-.3H7v2.9zm3.9 5c0-.6-.2-1.1-.6-1.4-.4-.3-1-.4-1.7-.4H7v3.4h1.7c.8 0 1.3-.1 1.7-.4.3-.3.5-.7.5-1.2zM19.8 14.3h-2.5V5h2.5v9.3zm-2.6 4.1c0-.4.1-.8.4-1 .3-.3.6-.4 1-.4s.8.1 1 .4c.3.3.4.6.4 1s-.1.8-.4 1c-.3.3-.6.4-1 .4s-.8-.1-1-.4c-.3-.2-.4-.6-.4-1z" />
+			</svg>
+		</a>
+		<a
+			href={facebookShareUrl}
+			target="_blank"
+			rel="noopener noreferrer"
+			class="post-share__icon-btn post-share__icon-btn--fb"
+			aria-label="Facebookでシェアする"
+			title="Facebookでシェア"
+		>
+			<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+				<path d="M13.5 22v-8.2h2.75l.41-3.2H13.5V8.55c0-.93.26-1.56 1.59-1.56h1.7V4.12c-.29-.04-1.3-.13-2.47-.13-2.45 0-4.12 1.49-4.12 4.24v2.37H7.44v3.2h2.76V22h3.3z" />
+			</svg>
+		</a>
+		<a
+			href={lineShareUrl}
+			target="_blank"
+			rel="noopener noreferrer"
+			class="post-share__icon-btn post-share__icon-btn--line"
+			aria-label="LINEでシェアする"
+			title="LINEでシェア"
+		>
+			<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true">
+				<path d="M19.365 9.863c.349 0 .63.285.63.631 0 .345-.281.63-.63.63H17.61v1.125h1.755c.349 0 .63.283.63.63 0 .344-.281.629-.63.629h-2.386c-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.627-.63h2.386c.349 0 .63.285.63.63 0 .349-.281.63-.63.63H17.61v1.125h1.755zm-3.855 3.016c0 .27-.174.51-.432.596-.064.021-.133.031-.199.031-.211 0-.391-.09-.51-.25l-2.443-3.317v2.94c0 .344-.279.629-.631.629-.346 0-.626-.285-.626-.629V8.108c0-.27.173-.51.43-.595.06-.023.136-.033.194-.033.195 0 .375.104.495.254l2.462 3.33V8.108c0-.345.282-.63.63-.63.345 0 .63.285.63.63v4.771zm-5.741 0c0 .344-.282.629-.631.629-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.627-.63.349 0 .631.285.631.63v4.771zm-2.466.629H4.917c-.345 0-.63-.285-.63-.629V8.108c0-.345.285-.63.63-.63.348 0 .63.285.63.63v4.141h1.756c.348 0 .629.283.629.63 0 .344-.282.629-.629.629M24 10.314C24 4.943 18.615.572 12 .572S0 4.943 0 10.314c0 4.811 4.27 8.842 10.035 9.608.391.082.923.258 1.058.59.12.301.079.766.038 1.08l-.164 1.02c-.045.301-.24 1.186 1.049.645 1.291-.539 6.916-4.078 9.436-6.975C23.176 14.393 24 12.458 24 10.314" />
+			</svg>
+		</a>
+		<a
+			href={pocketShareUrl}
+			target="_blank"
+			rel="noopener noreferrer"
+			class="post-share__icon-btn post-share__icon-btn--pocket"
+			aria-label="Pocketに保存する"
+			title="Pocketに保存"
+		>
+			<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+				<path d="M18.887 2.838H5.113C3.394 2.838 2 4.232 2 5.951v6.447c0 5.523 4.477 10 10 10s10-4.477 10-10V5.951c0-1.719-1.394-3.113-3.113-3.113zm-1.464 8.079-4.536 4.342a1.28 1.28 0 0 1-1.774 0l-4.536-4.342a1.28 1.28 0 1 1 1.774-1.849L12 12.567l3.649-3.499a1.28 1.28 0 1 1 1.774 1.849z" />
+			</svg>
+		</a>
+		<button
+			type="button"
+			class="post-share__icon-btn post-share__icon-btn--copy"
+			data-share-copy={url}
+			aria-label="URLをコピー"
+			title="URLをコピー"
+		>
+			<svg
+				class="post-share__icon-copy"
+				viewBox="0 0 24 24"
+				width="16"
+				height="16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				<rect x="9" y="9" width="13" height="13" rx="0" ry="0" />
+				<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+			</svg>
+			<svg
+				class="post-share__icon-check"
+				viewBox="0 0 24 24"
+				width="16"
+				height="16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2.2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				<polyline points="20 6 9 17 4 12" />
+			</svg>
+			<span class="sr-only" data-share-copy-text>URLをコピー</span>
+		</button>
+	</div>
+</div>
+
+<script>
+	function initShareCopy() {
+		const buttons = document.querySelectorAll<HTMLButtonElement>("[data-share-copy]");
+		for (const btn of buttons) {
+			if (btn.dataset.shareBound === "true") continue;
+			btn.dataset.shareBound = "true";
+
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			btn.addEventListener("click", async () => {
+				const url = btn.dataset.shareCopy;
+				if (!url) return;
+
+				try {
+					await navigator.clipboard.writeText(url);
+				} catch {
+					const input = document.createElement("input");
+					input.value = url;
+					document.body.appendChild(input);
+					input.select();
+					document.execCommand("copy");
+					input.remove();
+				}
+
+				const label = btn.querySelector("[data-share-copy-text]");
+				btn.dataset.copied = "true";
+				btn.title = "コピーしました";
+				if (label) label.textContent = "コピーしました";
+
+				if (timer) clearTimeout(timer);
+				timer = setTimeout(() => {
+					delete btn.dataset.copied;
+					btn.title = "URLをコピー";
+					if (label) label.textContent = "URLをコピー";
+				}, 2000);
+			});
+		}
+	}
+
+	initShareCopy();
+	document.addEventListener("astro:page-load", initShareCopy);
+</script>
+
+<style>
+	.post-share {
+		margin-block-start: var(--spacing-12);
+		padding-block-start: var(--spacing-6);
+		border-block-start: 1px solid var(--color-border);
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--spacing-3);
+	}
+
+	.post-share__label {
+		font-family: var(--font-mono);
+		font-size: var(--font-size-xs);
+		color: var(--color-muted);
+		letter-spacing: 0.04em;
+	}
+
+	.post-share__actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.post-share__icon-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 36px;
+		height: 36px;
+		padding: 0;
+		border: 0;
+		border-radius: 0;
+		color: #ffffff;
+		text-decoration: none;
+		cursor: pointer;
+		transition:
+			opacity var(--transition-fast),
+			transform var(--transition-fast);
+	}
+
+	.post-share__icon-btn:hover {
+		opacity: 0.88;
+		transform: translateY(-1px);
+	}
+
+	.post-share__icon-btn:focus-visible {
+		outline: 2px solid var(--color-brand);
+		outline-offset: 2px;
+	}
+
+	.post-share__icon-btn--x {
+		background: #0f1419;
+	}
+
+	.post-share__icon-btn--hatena {
+		background: #00a4de;
+	}
+
+	.post-share__icon-btn--fb {
+		background: #1877f2;
+	}
+
+	.post-share__icon-btn--line {
+		background: #06c755;
+	}
+
+	.post-share__icon-btn--pocket {
+		background: #ef4056;
+	}
+
+	.post-share__icon-btn--copy {
+		background: var(--color-brand);
+		color: var(--color-on-brand);
+	}
+
+	.post-share__icon-check {
+		display: none;
+	}
+
+	.post-share__icon-btn[data-copied="true"] {
+		background: light-dark(#157347, #22c55e);
+		color: #ffffff;
+	}
+
+	.post-share__icon-btn[data-copied="true"] .post-share__icon-copy {
+		display: none;
+	}
+
+	.post-share__icon-btn[data-copied="true"] .post-share__icon-check {
+		display: block;
+	}
+</style>

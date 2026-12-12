@@ -1,0 +1,665 @@
+---
+import {
+	getEmDashCollection,
+	getTermsForEntries,
+	getSiteSettings,
+} from "emdash";
+import HomeHero from "../components/HomeHero.astro";
+import Base from "../layouts/Base.astro";
+import PostCard from "../components/PostCard.astro";
+import { resolveBlogSiteIdentity } from "../utils/site-identity";
+import { serializeJsonLd } from "../utils/json-ld";
+
+const POSTS_PER_PAGE = 8;
+
+const [
+	{ entries: posts, cacheHint },
+	pickupResult,
+	settings,
+] = await Promise.all([
+	getEmDashCollection("posts", {
+		orderBy: { published_at: "desc" },
+		limit: POSTS_PER_PAGE + 1,
+	}),
+	getEmDashCollection("posts", {
+		where: { tag: "pickup" },
+		orderBy: { published_at: "desc" },
+		limit: 8,
+	}).catch(() => ({
+		entries: [] as Awaited<ReturnType<typeof getEmDashCollection<"posts">>>["entries"],
+		cacheHint: undefined,
+	})),
+	getSiteSettings(),
+]);
+const { siteTitle, siteTagline } = resolveBlogSiteIdentity(settings);
+
+if (Astro.cache?.enabled) {
+	Astro.cache.set(cacheHint);
+	if (pickupResult.cacheHint) Astro.cache.set(pickupResult.cacheHint);
+}
+
+const visiblePosts = posts.slice(0, POSTS_PER_PAGE);
+const hasMorePosts = posts.length > POSTS_PER_PAGE;
+
+// Use posts tagged "pickup" if available; otherwise fall back to latest posts with images
+const pickupPosts =
+	pickupResult.entries.length > 0
+		? pickupResult.entries
+		: visiblePosts.filter((p) => p.data.featured_image).slice(0, 4);
+
+const allEntryIds = [
+	...new Set([
+		...pickupPosts.map((p) => p.data.id),
+		...visiblePosts.map((p) => p.data.id),
+	]),
+];
+
+const [categoriesByEntry, tagsByEntry] = await Promise.all([
+	getTermsForEntries("posts", allEntryIds, "category"),
+	getTermsForEntries("posts", allEntryIds, "tag"),
+]);
+
+const mapTerms = (id: string) => ({
+	categories: (categoriesByEntry.get(id) ?? []).map((c) => ({
+		slug: c.slug,
+		label: c.label,
+	})),
+	tags: (tagsByEntry.get(id) ?? [])
+		.filter((t) => t.slug !== "pickup")
+		.map((t) => ({
+			slug: t.slug,
+			label: t.label,
+		})),
+});
+
+const pickupItems = pickupPosts.map((post) => ({
+	post,
+	...mapTerms(post.data.id),
+}));
+
+const gridPostsWithTags = visiblePosts.map((post) => ({
+	post,
+	...mapTerms(post.data.id),
+}));
+
+const siteUrl = Astro.url.origin;
+const websiteJsonLd = {
+	"@context": "https://schema.org",
+	"@type": "WebSite",
+	name: siteTitle,
+	description: siteTagline || undefined,
+	url: `${siteUrl}/`,
+	potentialAction: {
+		"@type": "SearchAction",
+		target: {
+			"@type": "EntryPoint",
+			urlTemplate: `${siteUrl}/search?q={search_term_string}`,
+		},
+		"query-input": "required name=search_term_string",
+	},
+};
+---
+
+<Base title={siteTitle} description={siteTagline}>
+	<script type="application/ld+json" set:html={serializeJsonLd(websiteJsonLd)} />
+	<HomeHero title={siteTitle} tagline={siteTagline} />
+
+	{
+		posts.length === 0 ? (
+			<section class="band section">
+				<div class="frame">
+					<div class="empty-state">
+						<h2 class="empty-state__title">まだ記事がありません</h2>
+						<p class="empty-state__text">
+							管理画面から最初の記事を作成してください。
+						</p>
+						<div class="empty-state__actions">
+							<a href="/_emdash/admin/content/posts/new" class="btn">
+								記事を作成
+							</a>
+						</div>
+					</div>
+				</div>
+			</section>
+		) : (
+			<>
+				{pickupItems.length > 0 && (
+					<section
+						class="band section pickup-section"
+						aria-roledescription="carousel"
+						aria-labelledby="pickup-heading"
+					>
+						<div class="frame">
+							<div class="section-head">
+								<h2 id="pickup-heading" class="section-head__title">
+									ピックアップ
+								</h2>
+							</div>
+
+							<div
+								class="pickup-track"
+								id="pickup-track"
+								tabindex="0"
+								aria-label="ピックアップ記事一覧"
+							>
+								{pickupItems.map(({ post, categories, tags }, index) => (
+									<div
+										class="pickup-slide"
+										data-slide-index={index}
+										role="group"
+										aria-roledescription="slide"
+										aria-label={`${index + 1} / ${pickupItems.length}`}
+									>
+										<PostCard
+											post={post}
+											categories={categories}
+											tags={tags}
+											variant="card"
+											headingLevel={3}
+											priority={index === 0}
+											eager={index > 0 && index < 3}
+										/>
+									</div>
+								))}
+							</div>
+							<script is:inline>
+								(() => {
+									if (!window.matchMedia("(max-width: 600px)").matches) return;
+									const track = document.getElementById("pickup-track");
+									if (!track) return;
+									const slides = track.querySelectorAll(".pickup-slide");
+									if (slides.length < 3) return;
+									const firstSlide = slides[0];
+									const last = track.lastElementChild;
+									if (!firstSlide || !last) return;
+									const trackW = track.clientWidth;
+									const slideW = firstSlide.offsetWidth;
+									const lastW = last.offsetWidth;
+									const style = getComputedStyle(track);
+									const gap = parseFloat(style.columnGap || style.gap || "16") || 16;
+									const firstLeftBefore = firstSlide.offsetLeft;
+									const targetLeft = Math.max(
+										0,
+										firstLeftBefore + lastW + gap - (trackW - slideW) / 2,
+									);
+									track.style.scrollSnapType = "none";
+									track.prepend(last);
+									track.scrollLeft = targetLeft;
+									requestAnimationFrame(() => {
+										track.style.scrollSnapType = "";
+									});
+								})();
+							</script>
+
+							<div class="pickup-footer" aria-label="カルーセル操作">
+								<button
+									type="button"
+									class="icon-btn carousel-btn"
+									id="pickup-prev"
+									aria-label="前の記事へ"
+								>
+									<svg
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="2"
+										stroke-linecap="round"
+										stroke-linejoin="round"
+										aria-hidden="true"
+									>
+										<path d="m15 18-6-6 6-6" />
+									</svg>
+								</button>
+								<div class="pickup-dots" id="pickup-dots">
+									{pickupItems.map((_, index) => (
+										<button
+											type="button"
+											class="pickup-dot"
+											data-dot-index={index}
+											aria-label={`スライド ${index + 1} / ${pickupItems.length}`}
+											aria-current={index === 0 ? "true" : undefined}
+										/>
+									))}
+								</div>
+								<button
+									type="button"
+									class="icon-btn carousel-btn"
+									id="pickup-next"
+									aria-label="次の記事へ"
+								>
+									<svg
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="2"
+										stroke-linecap="round"
+										stroke-linejoin="round"
+										aria-hidden="true"
+									>
+										<path d="m9 18 6-6-6-6" />
+									</svg>
+								</button>
+							</div>
+						</div>
+					</section>
+				)}
+
+				{gridPostsWithTags.length > 0 && (
+					<section class="band section" aria-labelledby="latest-posts">
+						<div class="frame">
+							<div class="section-head">
+								<h2 id="latest-posts" class="section-head__title">
+									新着記事
+								</h2>
+							</div>
+							<div class="post-grid">
+								{gridPostsWithTags.map(({ post, categories, tags }, index) => (
+									<PostCard
+										post={post}
+										categories={categories}
+										tags={tags}
+										variant="card"
+										headingLevel={3}
+										priority={pickupItems.length === 0 && index === 0}
+										eager={index < 2}
+										sizes="(min-width: 1080px) 260px, (min-width: 700px) 45vw, 86vw"
+									/>
+								))}
+							</div>
+							{hasMorePosts && (
+								<div class="section-footer">
+									<a href="/posts" class="btn btn--ghost section-footer__link">
+										すべての記事を見る
+										<svg
+											viewBox="0 0 24 24"
+											width="16"
+											height="16"
+											fill="none"
+											stroke="currentColor"
+											stroke-width="1.75"
+											stroke-linecap="round"
+											stroke-linejoin="round"
+											aria-hidden="true"
+										>
+											<path d="M5 12h14" />
+											<path d="m12 5 7 7-7 7" />
+										</svg>
+									</a>
+								</div>
+							)}
+						</div>
+					</section>
+				)}
+			</>
+		)
+	}
+</Base>
+
+<script>
+	const track = document.getElementById("pickup-track");
+	const prevBtn = document.getElementById("pickup-prev") as HTMLButtonElement | null;
+	const nextBtn = document.getElementById("pickup-next") as HTMLButtonElement | null;
+	const dots = Array.from(document.querySelectorAll<HTMLButtonElement>(".pickup-dot"));
+
+	if (track && prevBtn && nextBtn) {
+		const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		const mobileQuery = window.matchMedia("(max-width: 600px)");
+		const isMobile = () => mobileQuery.matches;
+		const behavior: ScrollBehavior = prefersReducedMotion ? "auto" : "smooth";
+		let snapTimer: number | undefined;
+
+		const getStep = () => {
+			const slide = track.querySelector<HTMLElement>(".pickup-slide");
+			if (!slide) return 320;
+			const style = getComputedStyle(track);
+			const gap = parseFloat(style.columnGap || style.gap || "20") || 20;
+			return slide.offsetWidth + gap;
+		};
+
+		const getMaxScroll = () => Math.max(0, track.scrollWidth - track.clientWidth);
+
+		const getSlideLeftInTrack = (slide: HTMLElement) =>
+			slide.getBoundingClientRect().left - track.getBoundingClientRect().left + track.scrollLeft;
+
+		const getCenteredLeft = (slide: HTMLElement) =>
+			Math.max(
+				0,
+				Math.min(
+					getMaxScroll(),
+					getSlideLeftInTrack(slide) - (track.clientWidth - slide.offsetWidth) / 2,
+				),
+			);
+
+		const getActivePosIndex = (slides: HTMLElement[]) => {
+			if (isMobile()) {
+				const trackRect = track.getBoundingClientRect();
+				const center = trackRect.left + track.clientWidth / 2;
+				let bestIdx = 0;
+				let bestDist = Infinity;
+				slides.forEach((s, i) => {
+					const r = s.getBoundingClientRect();
+					const sCenter = r.left + r.width / 2;
+					const dist = Math.abs(sCenter - center);
+					if (dist < bestDist) {
+						bestDist = dist;
+						bestIdx = i;
+					}
+				});
+				return bestIdx;
+			}
+			const step = getStep();
+			return Math.min(slides.length - 1, Math.max(0, Math.round(track.scrollLeft / step)));
+		};
+
+		const setActiveDot = (index: number) => {
+			dots.forEach((dot) => {
+				const isMatch = dot.dataset.dotIndex === String(index);
+				if (isMatch) {
+					dot.setAttribute("aria-current", "true");
+				} else {
+					dot.removeAttribute("aria-current");
+				}
+			});
+		};
+
+		const syncActiveDot = () => {
+			const slides = Array.from(track.querySelectorAll<HTMLElement>(".pickup-slide"));
+			if (slides.length === 0) return;
+			const posIndex = getActivePosIndex(slides);
+			const activeSlide = slides[posIndex];
+			const slideIndex = Number(activeSlide?.dataset.slideIndex ?? 0);
+			setActiveDot(slideIndex);
+		};
+
+		const updateButtons = () => {
+			const canScroll = getMaxScroll() > 2;
+			prevBtn.disabled = !canScroll;
+			nextBtn.disabled = !canScroll;
+		};
+
+		const restoreSnapLater = () => {
+			window.clearTimeout(snapTimer);
+			const finish = () => {
+				window.clearTimeout(snapTimer);
+				track.style.scrollSnapType = "";
+				syncActiveDot();
+			};
+			if (prefersReducedMotion) {
+				finish();
+				return;
+			}
+			track.addEventListener("scrollend", finish, { once: true });
+			snapTimer = window.setTimeout(() => {
+				track.removeEventListener("scrollend", finish);
+				finish();
+			}, 650);
+		};
+
+		const rotateSilently = (mutate: () => void, scrollDelta: number) => {
+			window.clearTimeout(snapTimer);
+			track.style.scrollSnapType = "none";
+			const prevLeft = track.scrollLeft;
+			mutate();
+			track.scrollLeft = Math.max(0, prevLeft + scrollDelta);
+			void track.offsetWidth;
+		};
+
+		const goPrev = () => {
+			const maxScroll = getMaxScroll();
+			if (maxScroll <= 2) return;
+			const step = getStep();
+			const slides = Array.from(track.querySelectorAll<HTMLElement>(".pickup-slide"));
+			const activePos = getActivePosIndex(slides);
+			if (isMobile() ? activePos <= 1 : track.scrollLeft <= step * 0.5) {
+				const last = track.lastElementChild;
+				if (last) {
+					rotateSilently(() => track.insertBefore(last, track.firstChild), step);
+				}
+			} else {
+				track.style.scrollSnapType = "none";
+			}
+			const updatedSlides = Array.from(track.querySelectorAll<HTMLElement>(".pickup-slide"));
+			const nextPos = Math.max(0, getActivePosIndex(updatedSlides) - 1);
+			const target = isMobile() && updatedSlides[nextPos]
+				? getCenteredLeft(updatedSlides[nextPos])
+				: Math.max(0, track.scrollLeft - step);
+			track.scrollTo({ left: target, behavior });
+			restoreSnapLater();
+		};
+
+		const goNext = () => {
+			const maxScroll = getMaxScroll();
+			if (maxScroll <= 2) return;
+			const step = getStep();
+			const slides = Array.from(track.querySelectorAll<HTMLElement>(".pickup-slide"));
+			const activePos = getActivePosIndex(slides);
+			if (isMobile() ? activePos >= slides.length - 2 : track.scrollLeft >= maxScroll - step * 0.5) {
+				const first = track.firstElementChild;
+				if (first) {
+					rotateSilently(() => track.appendChild(first), -step);
+				}
+			} else {
+				track.style.scrollSnapType = "none";
+			}
+			const updatedSlides = Array.from(track.querySelectorAll<HTMLElement>(".pickup-slide"));
+			const nextPos = Math.min(updatedSlides.length - 1, getActivePosIndex(updatedSlides) + 1);
+			const target = isMobile() && updatedSlides[nextPos]
+				? getCenteredLeft(updatedSlides[nextPos])
+				: Math.min(getMaxScroll(), track.scrollLeft + step);
+			track.scrollTo({ left: target, behavior });
+			restoreSnapLater();
+		};
+
+		dots.forEach((dot) => {
+			dot.addEventListener("click", () => {
+				const targetIdx = dot.dataset.dotIndex;
+				if (targetIdx === undefined) return;
+				const slides = Array.from(track.querySelectorAll<HTMLElement>(".pickup-slide"));
+				let targetSlide = slides.find((s) => s.dataset.slideIndex === targetIdx);
+				if (!targetSlide) return;
+
+				const step = getStep();
+				const maxScroll = getMaxScroll();
+				let targetLeft: number;
+
+				if (isMobile() && slides.length >= 3) {
+					const pos = slides.indexOf(targetSlide);
+					if (pos === 0) {
+						const last = track.lastElementChild;
+						if (last) rotateSilently(() => track.insertBefore(last, track.firstChild), step);
+					} else if (pos === slides.length - 1) {
+						const first = track.firstElementChild;
+						if (first) rotateSilently(() => track.appendChild(first), -step);
+					}
+					targetSlide = track.querySelector<HTMLElement>(
+						`.pickup-slide[data-slide-index="${targetIdx}"]`,
+					) ?? targetSlide;
+					targetLeft = getCenteredLeft(targetSlide);
+				} else {
+					targetLeft = targetSlide.offsetLeft - 4;
+					if (targetLeft > maxScroll) {
+						const shifts = Math.ceil((targetLeft - maxScroll) / step);
+						rotateSilently(() => {
+							for (let i = 0; i < shifts; i++) {
+								const first = track.firstElementChild;
+								if (first) track.appendChild(first);
+							}
+						}, -shifts * step);
+						const updatedSlide = track.querySelector<HTMLElement>(
+							`.pickup-slide[data-slide-index="${targetIdx}"]`,
+						);
+						targetLeft = updatedSlide ? Math.min(getMaxScroll(), updatedSlide.offsetLeft - 4) : 0;
+					}
+				}
+				track.style.scrollSnapType = "none";
+				track.scrollTo({ left: Math.max(0, targetLeft), behavior });
+				setActiveDot(Number(targetIdx));
+				restoreSnapLater();
+			});
+		});
+
+		prevBtn.addEventListener("click", goPrev);
+		nextBtn.addEventListener("click", goNext);
+
+		track.addEventListener("keydown", (e) => {
+			if (e.key === "ArrowLeft") {
+				e.preventDefault();
+				goPrev();
+			} else if (e.key === "ArrowRight") {
+				e.preventDefault();
+				goNext();
+			}
+		});
+
+		track.addEventListener("scroll", syncActiveDot, { passive: true });
+		window.addEventListener("resize", updateButtons, { passive: true });
+		updateButtons();
+		syncActiveDot();
+	}
+</script>
+
+<style>
+	.pickup-section {
+		padding-block-end: clamp(1rem, 0.5rem + 1.5vw, 2rem);
+	}
+
+	.pickup-footer {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--spacing-4);
+		margin-top: var(--spacing-6);
+	}
+
+	.pickup-dots {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+	}
+
+	.pickup-dot {
+		position: relative;
+		width: 24px;
+		height: 24px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		cursor: pointer;
+	}
+
+	.pickup-dot::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		margin: auto;
+		width: 8px;
+		height: 8px;
+		border-radius: 999px;
+		background: var(--color-border-strong);
+		transition:
+			background-color var(--transition-fast),
+			transform var(--transition-fast);
+	}
+
+	.pickup-dot:hover::after {
+		background: var(--color-muted);
+	}
+
+	.pickup-dot[aria-current="true"]::after {
+		background: var(--color-brand);
+		transform: scale(1.25);
+	}
+
+	.pickup-dot:focus-visible {
+		outline: 2px solid var(--color-brand);
+		outline-offset: 2px;
+		border-radius: 999px;
+	}
+
+	.section-footer {
+		display: flex;
+		justify-content: center;
+		margin-top: var(--spacing-8);
+	}
+
+	.section-footer__link {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--spacing-2);
+	}
+
+	.carousel-btn {
+		cursor: pointer;
+		border: 1px solid var(--color-border-strong);
+		color: var(--color-text);
+		transition:
+			opacity var(--transition-fast),
+			border-color var(--transition-fast),
+			background-color var(--transition-fast);
+	}
+
+	.carousel-btn:hover:not(:disabled) {
+		border-color: var(--color-brand);
+		background: var(--color-fill);
+		color: var(--color-brand);
+	}
+
+	.carousel-btn:disabled {
+		opacity: 0.35;
+		cursor: not-allowed;
+	}
+
+	.pickup-track {
+		position: relative;
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: calc((100% - 2 * var(--spacing-5)) / 3);
+		gap: var(--spacing-5);
+		overflow-x: auto;
+		scroll-snap-type: x mandatory;
+		scroll-padding-inline: 4px;
+		scrollbar-width: none;
+		padding: 4px;
+		margin: -4px;
+	}
+
+	.pickup-track::-webkit-scrollbar {
+		display: none;
+	}
+
+	.pickup-track:focus-visible {
+		outline: 2px solid var(--color-brand);
+		outline-offset: 4px;
+		border-radius: var(--radius-lg);
+	}
+
+	.pickup-slide {
+		scroll-snap-align: start;
+		min-width: 0;
+		display: flex;
+	}
+
+	.pickup-slide > :global(*) {
+		width: 100%;
+	}
+
+	@media (max-width: 1024px) {
+		.pickup-track {
+			grid-auto-columns: calc((100% - var(--spacing-5)) / 2);
+		}
+	}
+
+	@media (max-width: 600px) {
+		.pickup-track {
+			grid-auto-columns: 86%;
+			gap: var(--spacing-3);
+			margin-inline: calc(-1 * var(--frame-padding));
+			padding-inline: 7%;
+			scroll-padding-inline: 7%;
+		}
+
+		.pickup-slide {
+			scroll-snap-align: center;
+		}
+	}
+</style>

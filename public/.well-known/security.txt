@@ -1,0 +1,4 @@
+Contact: https://weblabo.net/contact
+Expires: 2027-12-31T14:59:59.000Z
+Preferred-Languages: ja, en
+Canonical: https://weblabo.net/.well-known/security.txt

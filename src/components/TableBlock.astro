@@ -1,0 +1,228 @@
+---
+/**
+ * Custom Portable Text Table block component.
+ * Supports 4 header modes per table:
+ * - Row 1 only: hasHeaderRow: true (or row 0 cells all isHeader: true)
+ * - Col 1 only: hasHeaderRow: false, hasHeaderColumn: true (or col 0 cells isHeader: true)
+ * - Both: hasHeaderRow: true AND (hasHeaderColumn: true or tbody col 0 cells isHeader: true)
+ * - None: hasHeaderRow: false, hasHeaderColumn: false (and no isHeader cells)
+ */
+import { PortableText } from "emdash/ui";
+import LinkMark from "./LinkMark.astro";
+
+export interface Props {
+	node: {
+		_type?: string;
+		_key?: string;
+		hasHeaderRow?: boolean;
+		hasHeaderColumn?: boolean;
+		columnWidths?: number[];
+		rows?: Array<{
+			_key?: string;
+			_type?: string;
+			cells?: Array<
+				| string
+				| {
+						_key?: string;
+						_type?: string;
+						isHeader?: boolean;
+						colspan?: number;
+						rowspan?: number;
+						textAlign?: string;
+						content?: unknown[];
+				  }
+			>;
+		}>;
+	};
+}
+
+interface NormalizedCell {
+	key?: string;
+	isHeader: boolean;
+	colspan?: number;
+	rowspan?: number;
+	textAlign?: string;
+	blocks?: unknown[];
+	text?: string;
+	column: number;
+}
+
+const { node } = Astro.props;
+const rawRows = Array.isArray(node?.rows) ? node.rows : [];
+
+function extractText(val: unknown): string {
+	if (typeof val === "string") return val;
+	if (Array.isArray(val)) return val.map(extractText).join("");
+	if (val && typeof val === "object") {
+		const obj = val as Record<string, unknown>;
+		if (typeof obj.text === "string") return obj.text;
+		if (typeof obj.content === "string") return obj.content;
+		if (Array.isArray(obj.content)) return extractText(obj.content);
+		if (Array.isArray(obj.children)) return extractText(obj.children);
+	}
+	return "";
+}
+
+const occupied = Array.from({ length: rawRows.length }, () => new Set<number>());
+const placedRows: NormalizedCell[][] = rawRows.map((row, rowIndex) => {
+	const cells = Array.isArray(row?.cells) ? row.cells : [];
+	let column = 0;
+	return cells.map((cell) => {
+		while (occupied[rowIndex]?.has(column)) column++;
+		const start = column;
+		if (typeof cell === "string" || !cell || typeof cell !== "object") {
+			column += 1;
+			return {
+				isHeader: false,
+				text: typeof cell === "string" ? cell : extractText(cell),
+				column: start,
+			};
+		}
+		const colspan = typeof cell.colspan === "number" && cell.colspan > 1 ? cell.colspan : 1;
+		const rowspan = typeof cell.rowspan === "number" && cell.rowspan > 1 ? cell.rowspan : 1;
+		for (let r = 0; r < rowspan; r++) {
+			for (let c = 0; c < colspan; c++) {
+				occupied[rowIndex + r]?.add(start + c);
+			}
+		}
+		column += colspan;
+		const contentArr = Array.isArray(cell.content) ? cell.content : undefined;
+		return {
+			key: cell._key,
+			isHeader: cell.isHeader === true,
+			colspan: colspan > 1 ? colspan : undefined,
+			rowspan: rowspan > 1 ? rowspan : undefined,
+			textAlign: cell.textAlign,
+			blocks: contentArr
+				? [
+						{
+							_type: "block",
+							_key: cell._key ?? `cell-${rowIndex}-${start}`,
+							style: "normal",
+							children: contentArr,
+							markDefs: [],
+						},
+					]
+				: undefined,
+			text: contentArr ? undefined : extractText(cell),
+			column: start,
+		};
+	});
+});
+
+// Header row: enabled when hasHeaderRow === true, or when all cells in row 0 are marked isHeader (unless hasHeaderRow === false)
+const row0AllHeaders =
+	placedRows.length > 0 &&
+	placedRows[0].length > 0 &&
+	placedRows[0].every((c) => c.isHeader && !c.rowspan);
+const hasHeaderRow =
+	placedRows.length > 0 &&
+	node?.hasHeaderRow !== false &&
+	(node?.hasHeaderRow === true || row0AllHeaders);
+const hasHeaderColumn = node?.hasHeaderColumn === true;
+
+const headerRow = hasHeaderRow ? placedRows[0] : undefined;
+const bodyRows = hasHeaderRow ? placedRows.slice(1) : placedRows;
+const visualWidth = placedRows.reduce(
+	(max, row) => Math.max(max, row.reduce((m, c) => Math.max(m, c.column + (c.colspan ?? 1)), 1)),
+	1
+);
+const columnWidths = Array.isArray(node?.columnWidths) ? node.columnWidths : undefined;
+const minimumWidth = columnWidths
+	? columnWidths.reduce((sum, w) => sum + w, 0)
+	: visualWidth >= 7
+		? visualWidth * 64
+		: visualWidth * 120;
+---
+
+<div class="emdash-table-wrapper">
+	<table class="emdash-table" style={`min-width: ${minimumWidth}px;`}>
+		{
+			columnWidths && (
+				<colgroup>
+					{columnWidths.map((w) => (
+						<col style={`width: ${w}px;`} />
+					))}
+				</colgroup>
+			)
+		}
+		{
+			headerRow && (
+				<thead>
+					<tr>
+						{headerRow.map((cell) => (
+							<th
+								scope="col"
+								colspan={cell.colspan}
+								rowspan={cell.rowspan}
+								style={cell.textAlign ? `text-align: ${cell.textAlign};` : undefined}
+							>
+								{cell.blocks ? <PortableText value={cell.blocks as any} components={{ mark: { link: LinkMark } }} /> : cell.text}
+							</th>
+						))}
+					</tr>
+				</thead>
+			)
+		}
+		<tbody>
+			{
+				bodyRows.map((row) => (
+					<tr>
+						{row.map((cell) => {
+							const isFirstCol = cell.column === 0;
+							const isTh = cell.isHeader || (hasHeaderColumn && isFirstCol);
+							const CellTag = isTh ? "th" : "td";
+							const scope = isTh && isFirstCol && !cell.rowspan ? "row" : undefined;
+							return (
+								<CellTag
+									scope={scope}
+									colspan={cell.colspan}
+									rowspan={cell.rowspan}
+									style={cell.textAlign ? `text-align: ${cell.textAlign};` : undefined}
+								>
+									{cell.blocks ? <PortableText value={cell.blocks as any} components={{ mark: { link: LinkMark } }} /> : cell.text}
+								</CellTag>
+							);
+						})}
+					</tr>
+				))
+			}
+		</tbody>
+	</table>
+</div>
+
+<style>
+	.emdash-table-wrapper {
+		max-inline-size: 100%;
+		margin-block: 1.5rem;
+		overflow-x: auto;
+		overscroll-behavior-inline: contain;
+	}
+	.emdash-table {
+		inline-size: 100%;
+		border-collapse: collapse;
+		font-size: 0.9rem;
+	}
+	.emdash-table th,
+	.emdash-table td {
+		position: relative;
+		border: 1px solid var(--color-border, #ddd);
+		padding: 0.65rem 0.55rem;
+		text-align: start;
+		vertical-align: top;
+	}
+	.emdash-table th :global(p),
+	.emdash-table td :global(p) {
+		margin: 0;
+	}
+	.emdash-table th {
+		background: var(--color-surface, #f5f5f5);
+		font-weight: 600;
+	}
+	.emdash-table tbody tr:nth-child(even) {
+		background: var(--color-bg-subtle, #fafafa);
+	}
+	.emdash-table tbody tr:hover {
+		background: var(--color-surface, #f0f0f0);
+	}
+</style>

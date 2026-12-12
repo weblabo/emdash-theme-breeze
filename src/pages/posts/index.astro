@@ -1,0 +1,94 @@
+---
+import { getEmDashCollection, getTermsForEntries } from "emdash";
+import { env } from "cloudflare:workers";
+import Base from "../../layouts/Base.astro";
+import Breadcrumb from "../../components/Breadcrumb.astro";
+import PostCard from "../../components/PostCard.astro";
+import NumberedPagination from "../../components/NumberedPagination.astro";
+import Pagination from "../../components/Pagination.astro";
+
+// Sort in the database rather than in JS — lets the DB use its index on
+// published_at and avoids a full-table scan on the client.
+const pageSize = 20;
+const page = Number(Astro.params.page ?? 1);
+const cursor = Astro.url.searchParams.get("cursor") || undefined;
+const [{
+	entries: posts,
+	cacheHint,
+	nextCursor,
+}, count] = await Promise.all([getEmDashCollection("posts", {
+	orderBy: { published_at: "desc" },
+	limit: pageSize,
+	...(cursor ? { cursor } : { offset: (page - 1) * pageSize }),
+}), env.DB.prepare("SELECT COUNT(*) AS total FROM ec_posts WHERE status = 'published' AND deleted_at IS NULL").first<{total:number}>()]);
+const last = Math.max(1, Math.ceil((count?.total ?? 0) / pageSize));
+if (page > last) return new Response("Not found", { status: 404 });
+
+
+if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
+
+// Single batched query for tags across all posts, instead of one
+// getEntryTerms() call per post (which would be N round-trips).
+// Bylines are already hydrated on entry.data.bylines.
+const postIds = posts.map((p) => p.data.id);
+const [categoriesByEntry, tagsByEntry] = await Promise.all([
+	getTermsForEntries("posts", postIds, "category"),
+	getTermsForEntries("posts", postIds, "tag"),
+]);
+
+const postsWithTags = posts.map((post) => ({
+	post,
+	categories: categoriesByEntry.get(post.data.id) ?? [],
+	tags: tagsByEntry.get(post.data.id) ?? [],
+}));
+---
+
+<Base title="すべての記事" description="すべての記事一覧">
+	<header class="band intro">
+		<div class="frame">
+			<Breadcrumb
+				items={[
+					{ label: "ホーム", href: "/" },
+					{ label: "すべての記事" },
+				]}
+			/>
+			<h1 class="intro__title">すべての記事</h1>
+			<p class="intro__lead">公開されたすべての記事を新しい順に表示しています。</p>
+		</div>
+	</header>
+
+	<section class="band section">
+		<div class="frame">
+			{
+				posts.length === 0 ? (
+					<div class="empty-state">
+						<h2 class="empty-state__title">
+							{cursor ? "これ以上の記事はありません" : "まだ記事がありません"}
+						</h2>
+						<p class="empty-state__text">
+							{cursor
+								? "アーカイブの最後に到達しました。"
+								: "公開された記事がここに表示されます。"}
+						</p>
+						{cursor && (
+							<div class="empty-state__actions">
+								<a href="/posts" class="btn btn--ghost">
+									最初のページへ
+								</a>
+							</div>
+						)}
+					</div>
+				) : (
+					<>
+						<div class="post-grid">
+							{postsWithTags.map(({ post, categories, tags }) => (
+								<PostCard post={post} categories={categories} tags={tags} />
+							))}
+						</div>
+						{cursor ? <Pagination basePath="/posts" cursor={cursor} nextCursor={nextCursor} /> : <NumberedPagination basePath="/posts" page={page} last={last} />}
+					</>
+				)
+			}
+		</div>
+	</section>
+</Base>

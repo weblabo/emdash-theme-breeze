@@ -1,0 +1,119 @@
+---
+/**
+ * Custom Portable Text Toggle / Accordion block component (折りたたみブロック).
+ * Styled to match the article TOC (<details> / <summary>).
+ */
+export interface Props {
+	node: {
+		_type: "toggle";
+		_key?: string;
+		title?: string;
+		body?: string;
+		default_open?: string;
+	};
+}
+
+const { node } = Astro.props;
+const title = node?.title?.trim() || "";
+const rawBody = node?.body?.trim() || "";
+
+if (!title || !rawBody) {
+	return null;
+}
+
+const isOpen = node?.default_open === "open";
+const paragraphs = rawBody
+	.split(/\r?\n\s*\r?\n/)
+	.map((p) => p.trim())
+	.filter(Boolean);
+---
+
+<details class="toggle-block" open={isOpen ? true : undefined}>
+	<summary class="toggle-block__summary">
+		<span class="toggle-block__title">{title}</span>
+		<svg
+			class="toggle-block__chevron"
+			viewBox="0 0 24 24"
+			width="18"
+			height="18"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="2"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+			aria-hidden="true"
+		>
+			<polyline points="6 9 12 15 18 9" />
+		</svg>
+	</summary>
+	<div class="toggle-block__body">
+		{paragraphs.map((p) => (
+			<p>{p}</p>
+		))}
+	</div>
+</details>
+
+<style>
+	.toggle-block {
+		margin: 1.5rem 0;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-lg);
+		background: var(--color-surface);
+		padding: 16px 20px;
+		box-shadow: var(--shadow-sm);
+	}
+
+	.toggle-block__summary {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		cursor: pointer;
+		list-style: none;
+		user-select: none;
+	}
+
+	.toggle-block__summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.toggle-block__summary:focus-visible {
+		outline: 2px solid var(--color-ring);
+		outline-offset: 4px;
+		border-radius: var(--radius-sm);
+	}
+
+	.toggle-block__title {
+		font-size: var(--font-size-base);
+		font-weight: 600;
+		line-height: 1.5;
+		color: var(--color-text);
+	}
+
+	.toggle-block__chevron {
+		color: var(--color-muted);
+		flex-shrink: 0;
+		transition: transform var(--transition-fast);
+	}
+
+	.toggle-block[open] .toggle-block__chevron {
+		transform: rotate(180deg);
+	}
+
+	.toggle-block__body {
+		margin-top: 14px;
+		padding-top: 14px;
+		border-top: 1px solid var(--color-border);
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+		font-size: 0.9375rem;
+		line-height: 1.75;
+		color: var(--color-text-secondary);
+	}
+
+	.toggle-block__body p {
+		margin: 0;
+		white-space: pre-line;
+	}
+</style>

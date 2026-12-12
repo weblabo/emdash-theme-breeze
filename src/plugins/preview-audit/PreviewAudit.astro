@@ -1,0 +1,158 @@
+---
+import { targets } from "./scope.js";
+import { getPluginSettings } from "emdash";
+import { auditOptions, pluginId } from "./settings";
+interface Props { fixedPage?: boolean }
+const { fixedPage = false } = Astro.props;
+const manifest = await Astro.locals.emdash?.getManifest();
+const enabled = manifest?.plugins?.[pluginId]?.enabled;
+const options = enabled ? auditOptions(await getPluginSettings(pluginId)) : null;
+---
+{options && <section data-target={targets[fixedPage ? "pages" : "posts"]} data-options={JSON.stringify(options)} class="frame audit" aria-label="プレビューのアクセシビリティ">
+	<button type="button" data-audit-run>アクセシビリティをチェック</button>
+	<p role="status" data-audit-status></p>
+	<div data-audit-results></div>
+<button type="button" data-audit-back hidden>検査結果に戻る</button>
+</section>}
+
+<link rel="stylesheet" href="/preview-audit/preview-v1.css" />
+
+<script>
+import { excluded } from "./scope.js";
+	const panel = document.querySelector<HTMLElement>(".audit[data-options]");
+	const button = panel?.querySelector<HTMLButtonElement>("[data-audit-run]");
+	const status = panel?.querySelector<HTMLElement>("[data-audit-status]");
+	const results = panel?.querySelector<HTMLElement>("[data-audit-results]");
+		const back = panel?.querySelector<HTMLButtonElement>("[data-audit-back]");
+	let selected: Element | undefined;
+	let origin: HTMLButtonElement | undefined;
+	function clearHighlight() {
+		selected?.removeAttribute("data-audit-highlight");
+		selected = undefined;
+		if (back) back.hidden = true;
+	}
+	back?.addEventListener("click", () => {
+		clearHighlight();
+		origin?.focus();
+	});
+	function badge(text: string, kind = "") {
+		const span = document.createElement("span");
+		span.className = "audit-label " + kind;
+		span.textContent = text;
+		return span;
+	}
+	const advice: Record<string, string> = {
+		"image-alt": "編集画面で画像の代替テキストを入力します。装飾画像なら空の alt 属性を指定します。",
+		"link-name": "リンクの文言に行き先や操作名を入力します。画像だけのリンクは画像の代替テキストを確認してください。",
+		"heading-order": "編集画面で前の見出しを確認し、H2の下はH3のように階層を順に設定します。",
+		"color-contrast": "文字色と背景色の組み合わせを調整します。本文で色を指定していない場合はテーマ側の配色を確認してください。",
+	};
+	if (button && status && results && back) {
+		button.addEventListener("click", async () => {
+			clearHighlight();
+			origin = undefined;
+			button.disabled = true;
+			status.textContent = "本文を検査しています…";
+			results.replaceChildren();
+			try {
+				const options = JSON.parse(panel!.dataset.options!) as { scan: string[]; display: string[]; includeReview: boolean };
+				if (!options.scan.length) {
+					status.textContent = "スキャン対象が未選択です。プラグイン設定で選択してください。";
+					return;
+				}
+				const [{ default: axe }, { default: locale }] = await Promise.all([
+					import("axe-core"), import("axe-core/locales/ja.json"),
+				]);
+				axe.configure({ locale: locale as unknown as Parameters<typeof axe.configure>[0]["locale"] });
+				const report = await axe.run({ include: [panel!.dataset.target!], exclude: excluded }, { iframes: false, elementRef: true, runOnly: { type: "tag", values: options.scan } });
+				const visible = (rule: { tags: string[] }) => rule.tags.some(tag => options.display.includes(tag));
+				const violations = report.violations.filter(visible);
+				const incomplete = options.includeReview ? report.incomplete.filter(visible) : [];
+				for (const [label, rules] of [
+					["違反", violations], ["要確認", incomplete],
+				] as const) {
+					for (const rule of rules) {
+						const group = document.createElement("details");
+						const heading = document.createElement("summary");
+						heading.textContent = ` ${rule.help}（${rule.nodes.length}箇所）`;
+						group.classList.toggle("review", label === "要確認");
+						heading.insertBefore(badge(label, label === "違反" ? "audit-violation" : "audit-review"), heading.firstChild);
+						for (const tag of rule.tags) {
+							const level = /^wcag(2|21|22)(a{1,3})$/.exec(tag);
+							const criterion = /^wcag(\d)(\d)(\d+)$/.exec(tag);
+							if (level) heading.appendChild(badge("WCAG 2." + (level[1][1] || "0") + " " + level[2].toUpperCase()));
+							if (criterion) heading.appendChild(badge(criterion.slice(1).join(".")));
+							if (tag === "best-practice") heading.appendChild(badge("Best Practice"));
+						}
+						const impacts = { minor: "軽度", moderate: "中程度", serious: "深刻", critical: "致命的" };
+						if (rule.impact) heading.appendChild(badge("影響度 " + impacts[rule.impact]));
+						heading.appendChild(badge(rule.id));
+						group.appendChild(heading);
+						const list = document.createElement("ul");
+						for (const node of rule.nodes) {
+							const item = document.createElement("li");
+							const element = node.element;
+							const snippet = element?.textContent?.trim() || element?.getAttribute("alt") || node.html;
+							const excerpt = document.createElement("strong");
+							excerpt.textContent = snippet.slice(0, 90);
+							const fix = document.createElement("p");
+							fix.textContent = advice[rule.id] || rule.help;
+							const explanation = document.createElement("p");
+							explanation.textContent = node.failureSummary || rule.description;
+							const source = document.createElement("pre");
+							source.textContent = node.html;
+							item.appendChild(excerpt); item.appendChild(fix); item.appendChild(explanation); item.appendChild(source);
+							if (element) {
+								const jump = document.createElement("button");
+								jump.type = "button";
+								jump.textContent = "この要素へ移動";
+								jump.addEventListener("click", () => {
+									clearHighlight();
+									if (!element.isConnected) {
+										status.textContent = "本文が更新されました。もう一度チェックしてください。";
+										return;
+									}
+									for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+										if (parent instanceof HTMLDetailsElement) parent.open = true;
+									}
+									element.setAttribute("data-audit-highlight", "");
+									selected = element;
+									origin = jump;
+									back.hidden = false;
+									back.focus({ preventScroll: true });
+									element.scrollIntoView({ block: "center", behavior: "instant" });
+								});
+								item.appendChild(jump);
+							}
+							list.appendChild(item);
+						}
+						group.appendChild(list);
+						results.appendChild(group);
+					}
+				}
+				status.replaceChildren("検査完了。", badge("違反 " + violations.length + " 項目", "audit-violation"));
+				if (options.includeReview) status.appendChild(badge("要確認 " + incomplete.length + " 項目", "audit-review"));
+			} catch {
+				status.textContent = "検査を完了できませんでした。プレビューを再読み込みしてお試しください。";
+			} finally {
+				button.disabled = false;
+			}
+		});
+	}
+</script>
+<script>
+import { targets } from "./scope.js";
+	if (location.hash.startsWith("#audit-target=")) {
+		try {
+			const selector = decodeURIComponent(location.hash.slice(13));
+			const target = document.querySelector(Object.values(targets).join(", "))?.querySelector(selector);
+			if (target) {
+				for (let parent = target.parentElement; parent; parent = parent.parentElement) {
+					if (parent instanceof HTMLDetailsElement) parent.open = true;
+				}
+				target.setAttribute("data-audit-highlight", "");
+				target.scrollIntoView({ block: "center" });
+			}
+		} catch { /* The page may have changed since the scan. */ }
+	}
+</script>

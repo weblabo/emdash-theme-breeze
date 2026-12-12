@@ -1,0 +1,294 @@
+---
+import { fetchPublicUrl } from "../utils/public-fetch";
+import { readBody } from "../utils/bounded-body";
+import { isSameSiteHost, stripWww } from "../utils/site-url";
+import { getEmDashEntry } from "emdash";
+
+/**
+ * Custom Portable Text Link Card block component (ブログカード).
+ * Resolves internal posts/pages via EmDash and external URLs via OGP metadata.
+ */
+export interface Props {
+	node: {
+		_type: "linkCard";
+		_key?: string;
+		url?: string;
+		id?: string;
+		title?: string;
+		description?: string;
+	};
+}
+
+const { node } = Astro.props;
+const rawUrl = (node?.url || node?.id || "").trim();
+
+if (!rawUrl || (!/^https?:\/\//i.test(rawUrl) && !rawUrl.startsWith("/"))) {
+	return null;
+}
+
+const currentHost = Astro.url.hostname.toLowerCase();
+
+let parsedUrl: URL | null = null;
+try {
+	parsedUrl = new URL(rawUrl, Astro.url.origin);
+} catch {
+	parsedUrl = null;
+}
+
+const isExternal = Boolean(
+	parsedUrl &&
+		/^https?:$/i.test(parsedUrl.protocol) &&
+		!isSameSiteHost(parsedUrl.hostname, currentHost),
+);
+
+let cardTitle = node?.title?.trim() || "";
+let cardDesc = node?.description?.trim() || "";
+let cardImage = "";
+const domainLabel = parsedUrl ? stripWww(parsedUrl.hostname) : currentHost;
+
+function decodeHtmlEntities(str: string): string {
+	return str
+		.replace(/&amp;/g, "&")
+		.replace(/&lt;/g, "<")
+		.replace(/&gt;/g, ">")
+		.replace(/&quot;/g, '"')
+		.replace(/&#39;/g, "'");
+}
+
+function extractMeta(html: string, key: string): string {
+	const patterns = [
+		new RegExp(`<meta[^>]+(?:property|name)=["']${key}["'][^>]+content=["']([^"']+)["']`, "i"),
+		new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']${key}["']`, "i"),
+	];
+	for (const re of patterns) {
+		const m = html.match(re);
+		if (m?.[1]) return decodeHtmlEntities(m[1].trim());
+	}
+	return "";
+}
+
+if (!isExternal && parsedUrl) {
+	const path = parsedUrl.pathname.replace(/\/$/, "");
+	const postMatch = path.match(/^\/posts\/([^/]+)$/);
+	const pageMatch = path.match(/^\/pages\/([^/]+)$/);
+	try {
+		if (postMatch?.[1]) {
+			const { entry } = await getEmDashEntry("posts", decodeURIComponent(postMatch[1]));
+			if (entry) {
+				if (!cardTitle) cardTitle = entry.data.title || "";
+				if (!cardDesc) cardDesc = entry.data.excerpt || "";
+				const img = entry.data.featured_image as Record<string, any> | undefined;
+				if (img?.src) cardImage = img.src;
+				else if (img?.meta?.storageKey) cardImage = `/_emdash/api/media/file/${img.meta.storageKey}`;
+			}
+		} else if (pageMatch?.[1]) {
+			const { entry } = await getEmDashEntry("pages", decodeURIComponent(pageMatch[1]));
+			if (entry && !cardTitle) {
+				cardTitle = entry.data.title || "";
+			}
+		}
+	} catch {
+		// Fall back to URL label on lookup error
+	}
+} else if (isExternal && (!cardTitle || !cardDesc)) {
+	try {
+		const res = await fetchPublicUrl(parsedUrl!.href, {
+			headers: { Accept: "text/html,application/xhtml+xml" },
+			signal: AbortSignal.timeout(2500),
+		});
+		const ct = res.headers.get("content-type") || "";
+		if (res.ok && ct.includes("text/html")) {
+			const html = new TextDecoder().decode(await readBody(res.body, 80_000, true));
+			if (typeof HTMLRewriter !== "undefined") {
+				const meta: Record<string, string> = {};
+				let titleText = "";
+				await new HTMLRewriter()
+					.on("meta", {
+						element(el) {
+							const key = (el.getAttribute("property") || el.getAttribute("name") || "").toLowerCase();
+							const content = el.getAttribute("content");
+							if (key && content && !meta[key]) {
+								meta[key] = decodeHtmlEntities(content.trim());
+							}
+						},
+					})
+					.on("title", {
+						text(chunk) {
+							if (titleText.length < 300) titleText += chunk.text;
+						},
+					})
+					.transform(new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } }))
+					.arrayBuffer();
+				if (!cardTitle) {
+					cardTitle = meta["og:title"] || meta["twitter:title"] || decodeHtmlEntities(titleText.trim());
+				}
+				if (!cardDesc) {
+					cardDesc = meta["og:description"] || meta["description"] || meta["twitter:description"] || "";
+				}
+				const ogImg = meta["og:image"] || "";
+				if (ogImg && /^https?:\/\//i.test(ogImg)) {
+					cardImage = ogImg;
+				}
+			} else {
+				if (!cardTitle) {
+					cardTitle = extractMeta(html, "og:title") || extractMeta(html, "twitter:title");
+					if (!cardTitle) {
+						const tm = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+						if (tm?.[1]) cardTitle = decodeHtmlEntities(tm[1].trim());
+					}
+				}
+				if (!cardDesc) {
+					cardDesc =
+						extractMeta(html, "og:description") ||
+						extractMeta(html, "description") ||
+						extractMeta(html, "twitter:description");
+				}
+				const ogImg = extractMeta(html, "og:image");
+				if (ogImg && /^https?:\/\//i.test(ogImg)) {
+					cardImage = ogImg;
+				}
+			}
+		}
+	} catch {
+		// Graceful fallback to URL when remote fetch times out or blocks bots
+	}
+}
+
+const displayTitle = cardTitle || rawUrl;
+const href = isExternal ? rawUrl : parsedUrl ? `${parsedUrl.pathname}${parsedUrl.search}${parsedUrl.hash}` : rawUrl;
+---
+
+<a
+	href={href}
+	class:list={["link-card", { "link-card--has-image": Boolean(cardImage) }]}
+	target={isExternal ? "_blank" : undefined}
+	rel={isExternal ? "noopener noreferrer" : undefined}
+>
+	<div class="link-card__body">
+		<span class="link-card__title">{displayTitle}</span>
+		{cardDesc && <span class="link-card__desc">{cardDesc}</span>}
+		<span class="link-card__meta">
+			<span>{domainLabel}</span>
+			{
+				isExternal && (
+					<svg
+						viewBox="0 0 24 24"
+						width="12"
+						height="12"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path d="M15 3h6v6" />
+						<path d="M10 14 21 3" />
+						<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+					</svg>
+				)
+			}
+		</span>
+	</div>
+	{
+		cardImage && (
+			<div class="link-card__thumb">
+				<img src={cardImage} alt="" loading="lazy" decoding="async" />
+			</div>
+		)
+	}
+</a>
+
+<style>
+	.link-card {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--spacing-4);
+		margin: 1.5rem 0;
+		padding: var(--spacing-4);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-lg);
+		background: var(--color-surface);
+		box-shadow: var(--shadow-card);
+		text-decoration: none;
+		color: inherit;
+		transition:
+			border-color var(--transition-fast),
+			box-shadow var(--transition-fast);
+	}
+
+	.link-card--has-image {
+		grid-template-columns: minmax(0, 1fr) 160px;
+		align-items: center;
+	}
+
+	.link-card:hover {
+		border-color: var(--color-brand);
+		box-shadow: var(--shadow-card-hover);
+	}
+
+	.link-card__body {
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+	}
+
+	.link-card__title {
+		font-size: 0.9375rem;
+		font-weight: 600;
+		line-height: 1.45;
+		color: var(--color-text);
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+
+	.link-card__desc {
+		font-size: 0.8125rem;
+		line-height: 1.55;
+		color: var(--color-text-secondary);
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+
+	.link-card__meta {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		margin-top: 0.15rem;
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		color: var(--color-muted);
+	}
+
+	.link-card__thumb {
+		width: 160px;
+		aspect-ratio: 16 / 9;
+		border-radius: var(--radius-sm);
+		overflow: hidden;
+		border: 1px solid var(--color-border);
+		background: var(--color-fill);
+	}
+
+	.link-card__thumb img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		display: block;
+	}
+
+	@media (max-width: 560px) {
+		.link-card--has-image {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.link-card__thumb {
+			width: 100%;
+			order: -1;
+		}
+	}
+</style>

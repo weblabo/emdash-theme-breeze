@@ -1,0 +1,1 @@
+export const homeHeroSrcset = "/hero/random-640.webp 640w, /hero/random-960.webp 960w, /hero/random-1280.webp 1280w, /hero/random-1440.webp 1440w, /hero/random-1792.webp 1792w, /hero/random-2172.webp 2172w";

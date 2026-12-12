@@ -1,0 +1,199 @@
+---
+import {
+	getEmDashCollection,
+	getSiteSettingsWithCacheHint,
+	getTermsForEntries,
+} from "emdash";
+import PostCard from "../../components/PostCard.astro";
+import Breadcrumb from "../../components/Breadcrumb.astro";
+import Base from "../../layouts/Base.astro";
+import { resolveBlogSiteIdentity } from "../../utils/site-identity";
+
+const { data: settings, cacheHint: settingsCacheHint } =
+	await getSiteSettingsWithCacheHint();
+const { siteTitle } = resolveBlogSiteIdentity(settings);
+
+const { entries: allPosts, cacheHint: postsCacheHint } =
+	await getEmDashCollection("posts", {
+		orderBy: { published_at: "desc" },
+		limit: 200,
+	});
+
+if (Astro.cache?.enabled) {
+	Astro.cache.set(settingsCacheHint);
+	Astro.cache.set(postsCacheHint);
+}
+
+const jstFormatter = new Intl.DateTimeFormat("ja-JP", {
+	timeZone: "Asia/Tokyo",
+	year: "numeric",
+	month: "2-digit",
+});
+
+function toJstYearMonth(date: Date): { key: string; year: number; month: number } {
+	const parts = jstFormatter.formatToParts(date);
+	const year = Number(parts.find((p) => p.type === "year")?.value ?? date.getUTCFullYear());
+	const month = Number(parts.find((p) => p.type === "month")?.value ?? date.getUTCMonth() + 1);
+	const key = `${year}-${String(month).padStart(2, "0")}`;
+	return { key, year, month };
+}
+
+const nowYm = toJstYearMonth(new Date());
+const requestedYm = Astro.url.searchParams.get("ym");
+const validYm = requestedYm && /^\d{4}-\d{2}$/.test(requestedYm) ? requestedYm : nowYm.key;
+
+const [selectedYearStr, selectedMonthStr] = validYm.split("-");
+const selectedYear = Number(selectedYearStr);
+const selectedMonth = Number(selectedMonthStr);
+
+const monthMap = new Map<string, { key: string; year: number; month: number; count: number }>();
+for (const post of allPosts) {
+	const publishedAt = post.data.publishedAt;
+	if (!publishedAt) continue;
+	const ym = toJstYearMonth(publishedAt);
+	const existing = monthMap.get(ym.key);
+	if (existing) {
+		existing.count += 1;
+	} else {
+		monthMap.set(ym.key, { ...ym, count: 1 });
+	}
+}
+
+const availableMonths = Array.from(monthMap.values()).sort((a, b) =>
+	b.key.localeCompare(a.key),
+);
+
+const filteredPosts = allPosts.filter((post) => {
+	const publishedAt = post.data.publishedAt;
+	if (!publishedAt) return false;
+	return toJstYearMonth(publishedAt).key === validYm;
+});
+
+const postIds = filteredPosts.map((p) => p.data.id);
+const [catsByEntry, tagsByEntry] = await Promise.all([
+	getTermsForEntries("posts", postIds, "category"),
+	getTermsForEntries("posts", postIds, "tag"),
+]);
+
+const postsWithTags = filteredPosts.map((post) => ({
+	post,
+	categories: (catsByEntry.get(post.data.id) ?? []).map((c) => ({
+		slug: c.slug,
+		label: c.label,
+	})),
+	tags: (tagsByEntry.get(post.data.id) ?? [])
+		.filter((t) => t.slug !== "pickup")
+		.map((t) => ({ slug: t.slug, label: t.label })),
+}));
+
+const pageTitle = `${selectedYear}年${selectedMonth}月の記事アーカイブ`;
+const pageDescription = `${siteTitle}で${selectedYear}年${selectedMonth}月に投稿された記事一覧（${postsWithTags.length}件）です。`;
+---
+
+<Base
+	title={pageTitle}
+	pageTitle={pageTitle}
+	description={pageDescription}
+	canonical={`${Astro.url.origin}/archive${validYm !== nowYm.key ? `?ym=${validYm}` : ""}`}
+>
+	<header class="band intro">
+		<div class="frame">
+			<Breadcrumb
+				items={
+					validYm !== nowYm.key
+						? [
+								{ label: "ホーム", href: "/" },
+								{ label: "月別アーカイブ", href: "/archive" },
+								{ label: `${selectedYear}年${selectedMonth}月` },
+							]
+						: [
+								{ label: "ホーム", href: "/" },
+								{ label: "月別アーカイブ" },
+							]
+				}
+			/>
+			<p class="eyebrow">Archive</p>
+			<h1 class="intro__title archive-title">
+				{selectedYear}年{selectedMonth}月の記事
+			</h1>
+			<p class="intro__lead">
+				{
+					postsWithTags.length > 0
+						? `${postsWithTags.length}件の記事があります。`
+						: "この月に投稿された記事はありません。"
+				}
+			</p>
+
+			{
+				availableMonths.length > 0 && (
+					<nav class="archive-months" aria-label="月別アーカイブ">
+						<ul class="chips">
+							{availableMonths.map((m) => {
+								const isCurrent = m.key === validYm;
+								const href = m.key === nowYm.key ? "/archive" : `/archive?ym=${m.key}`;
+								return (
+									<li>
+										<a
+											href={href}
+											class:list={["chip", { "chip--active": isCurrent }]}
+											aria-current={isCurrent ? "page" : undefined}
+										>
+											{m.year}年{m.month}月 ({m.count})
+										</a>
+									</li>
+								);
+							})}
+						</ul>
+					</nav>
+				)
+			}
+		</div>
+	</header>
+
+	<section class="band section" aria-label="記事一覧">
+		<div class="frame">
+			{
+				postsWithTags.length > 0 ? (
+					<div class="post-grid">
+						{postsWithTags.map(({ post, categories, tags }) => (
+							<PostCard
+								post={post}
+								categories={categories}
+								tags={tags}
+								variant="card"
+								headingLevel={2}
+							/>
+						))}
+					</div>
+				) : (
+					<div class="empty-state">
+						<p class="empty-state__text">
+							{selectedYear}年{selectedMonth}月に公開された記事はまだありません。
+						</p>
+						<div class="empty-state__actions">
+							<a href="/posts" class="btn">すべての記事を見る</a>
+						</div>
+					</div>
+				)
+			}
+		</div>
+	</section>
+</Base>
+
+<style>
+	.archive-months {
+		margin-top: var(--spacing-6);
+	}
+
+	.chip--active {
+		background: var(--color-brand);
+		border-color: var(--color-brand);
+		color: var(--color-on-brand);
+	}
+
+	.chip--active:hover {
+		background: var(--color-brand-hover);
+		border-color: var(--color-brand-hover);
+		color: var(--color-on-brand);
+	}
+</style>

@@ -1,0 +1,607 @@
+---
+/**
+ * Floating site-wide AI Search chatbot widget (40-char input limit).
+ */
+---
+
+<div class="chat-widget" data-chat-widget>
+	<div
+		id="chat-widget-panel"
+		class="chat-widget__panel"
+		role="dialog"
+		aria-modal="false"
+		aria-labelledby="chat-widget-title"
+		hidden
+	>
+		<div class="chat-widget__header">
+			<span id="chat-widget-title" class="chat-widget__title">記事検索アシスタント</span>
+			<div class="chat-widget__actions">
+				<button
+					type="button"
+					class="chat-widget__icon-btn"
+					data-chat-expand
+					aria-pressed="false"
+					aria-label="チャットを拡大"
+					title="拡大"
+				>
+					<svg
+						class="chat-widget__icon-expand"
+						viewBox="0 0 24 24"
+						width="17"
+						height="17"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<polyline points="15 3 21 3 21 9" />
+						<polyline points="9 21 3 21 3 15" />
+						<line x1="21" y1="3" x2="14" y2="10" />
+						<line x1="3" y1="21" x2="10" y2="14" />
+					</svg>
+					<svg
+						class="chat-widget__icon-collapse"
+						viewBox="0 0 24 24"
+						width="17"
+						height="17"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<polyline points="4 14 10 14 10 20" />
+						<polyline points="20 10 14 10 14 4" />
+						<line x1="14" y1="10" x2="21" y2="3" />
+						<line x1="3" y1="21" x2="10" y2="14" />
+					</svg>
+				</button>
+				<button
+					type="button"
+					class="chat-widget__icon-btn"
+					data-chat-close
+					aria-label="チャットを閉じる"
+					title="閉じる"
+				>
+					<svg
+						viewBox="0 0 24 24"
+						width="18"
+						height="18"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path d="M18 6 6 18" />
+						<path d="m6 6 12 12" />
+					</svg>
+				</button>
+			</div>
+		</div>
+
+		<div class="chat-widget__messages" data-chat-messages aria-live="polite">
+			<p class="chat-widget__intro">
+				サイト内の記事内容について 40文字以内で質問できます。
+			</p>
+		</div>
+
+		<form class="chat-widget__form" data-chat-form>
+			<div class="chat-widget__input-row">
+				<input
+					type="text"
+					name="query"
+					class="chat-widget__input"
+					maxlength="40"
+					placeholder="例: 記事の内容について質問する"
+					autocomplete="off"
+					aria-label="質問を入力（40文字以内）"
+					data-chat-input
+					required
+				/>
+				<button type="submit" class="chat-widget__submit" data-chat-submit>
+					送信
+				</button>
+			</div>
+			<div class="chat-widget__meta">
+				<span>40文字まで</span>
+				<span data-chat-count>0 / 40</span>
+			</div>
+		</form>
+	</div>
+
+	<button
+		type="button"
+		class="chat-widget__trigger"
+		aria-expanded="false"
+		aria-controls="chat-widget-panel"
+		data-chat-trigger
+	>
+		<svg
+			viewBox="0 0 24 24"
+			width="16"
+			height="16"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="2"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+			aria-hidden="true"
+		>
+			<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+		</svg>
+		<span>AIに質問</span>
+	</button>
+</div>
+
+<script>
+	function initChatWidget() {
+		const root = document.querySelector<HTMLElement>("[data-chat-widget]");
+		if (!root || root.dataset.bound === "true") return;
+		root.dataset.bound = "true";
+
+		const trigger = root.querySelector<HTMLButtonElement>("[data-chat-trigger]");
+		const panelEl = document.getElementById("chat-widget-panel");
+		const expandBtn = root.querySelector<HTMLButtonElement>("[data-chat-expand]");
+		const closeBtn = root.querySelector<HTMLButtonElement>("[data-chat-close]");
+		const form = root.querySelector<HTMLFormElement>("[data-chat-form]");
+		const input = root.querySelector<HTMLInputElement>("[data-chat-input]");
+		const countEl = root.querySelector<HTMLElement>("[data-chat-count]");
+		const messagesEl = root.querySelector<HTMLElement>("[data-chat-messages]");
+		const submitBtn = root.querySelector<HTMLButtonElement>("[data-chat-submit]");
+
+		if (!trigger || !panelEl || !expandBtn || !closeBtn || !form || !input || !countEl || !messagesEl || !submitBtn) {
+			return;
+		}
+
+		function setExpanded(next: boolean) {
+			panelEl!.classList.toggle("chat-widget__panel--expanded", next);
+			expandBtn!.setAttribute("aria-pressed", next ? "true" : "false");
+			expandBtn!.setAttribute("aria-label", next ? "チャットを元のサイズに戻す" : "チャットを拡大");
+			expandBtn!.setAttribute("title", next ? "元のサイズ" : "拡大");
+		}
+
+		function updateCount() {
+			const len = [...input!.value].length;
+			countEl!.textContent = `${len} / 40`;
+		}
+
+		function setOpen(next: boolean) {
+			panelEl!.hidden = !next;
+			trigger!.setAttribute("aria-expanded", next ? "true" : "false");
+			if (next) {
+				input!.focus();
+			}
+		}
+
+		function isSafeHref(href: string): boolean {
+			return /^https?:\/\//i.test(href) || (href.startsWith("/") && !href.startsWith("//"));
+		}
+
+		function createInlineLink(label: string, href: string): HTMLAnchorElement {
+			const a = document.createElement("a");
+			a.className = "chat-widget__inline-link";
+			a.href = href;
+			a.textContent = label;
+			try {
+				const targetUrl = new URL(href, window.location.origin);
+				if (targetUrl.origin !== window.location.origin) {
+					a.target = "_blank";
+					a.rel = "noopener noreferrer";
+				}
+			} catch {
+				// Relative or fallback URL stays in current tab
+			}
+			return a;
+		}
+
+		function renderLinkedText(container: HTMLElement, text: string) {
+			const tokenRe =
+				/\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]+)\)|https?:\/\/[^\s<>"'()）]+|(?<![a-zA-Z0-9_./])\/(?:contact|posts|pages|category|tag|archive)(?:\/[a-zA-Z0-9_-]+)*/g;
+			let lastIndex = 0;
+			let match: RegExpExecArray | null;
+
+			while ((match = tokenRe.exec(text)) !== null) {
+				if (match.index > lastIndex) {
+					container.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+				}
+				const full = match[0];
+				let label = full;
+				let href = full;
+				let trailing = "";
+
+				if (match[1] && match[2]) {
+					label = match[1];
+					href = match[2];
+				} else if (/^https?:\/\//i.test(full)) {
+					const trimmed = full.replace(/[。、.,!?！？]+$/, "");
+					trailing = full.slice(trimmed.length);
+					label = trimmed;
+					href = trimmed;
+				}
+
+				if (isSafeHref(href)) {
+					container.appendChild(createInlineLink(label, href));
+				} else {
+					container.appendChild(document.createTextNode(label));
+				}
+				if (trailing) {
+					container.appendChild(document.createTextNode(trailing));
+				}
+				lastIndex = match.index + full.length;
+			}
+
+			if (lastIndex < text.length) {
+				container.appendChild(document.createTextNode(text.slice(lastIndex)));
+			}
+		}
+
+		function appendBubble(role: "user" | "bot", text: string, sources?: Array<{ title: string; url: string }>) {
+			const wrap = document.createElement("div");
+			wrap.className = `chat-widget__bubble chat-widget__bubble--${role}`;
+			const p = document.createElement("p");
+			p.className = "chat-widget__bubble-text";
+			if (role === "bot") {
+				renderLinkedText(p, text);
+			} else {
+				p.textContent = text;
+			}
+			wrap.appendChild(p);
+
+			if (sources && sources.length > 0) {
+				const list = document.createElement("div");
+				list.className = "chat-widget__sources";
+				for (const src of sources) {
+					const a = document.createElement("a");
+					a.className = "chat-widget__source-link";
+					a.href = src.url;
+					a.textContent = `参照: ${src.title}`;
+					list.appendChild(a);
+				}
+				wrap.appendChild(list);
+			}
+
+			messagesEl!.appendChild(wrap);
+			messagesEl!.scrollTop = messagesEl!.scrollHeight;
+			return wrap;
+		}
+
+		trigger.addEventListener("click", () => {
+			setOpen(Boolean(panelEl.hidden));
+		});
+
+		expandBtn.addEventListener("click", () => {
+			setExpanded(!panelEl.classList.contains("chat-widget__panel--expanded"));
+		});
+
+		closeBtn.addEventListener("click", () => {
+			setOpen(false);
+			trigger.focus();
+		});
+
+		document.addEventListener("keydown", (e) => {
+			if (e.key === "Escape" && !panelEl.hidden) {
+				setOpen(false);
+				trigger.focus();
+			}
+		});
+
+		input.addEventListener("input", updateCount);
+
+		form.addEventListener("submit", async (e) => {
+			e.preventDefault();
+			const query = input.value.trim();
+			const len = [...query].length;
+			if (!len || len > 40) return;
+
+			appendBubble("user", query);
+			input.value = "";
+			updateCount();
+			input.disabled = true;
+			submitBtn.disabled = true;
+
+			const loadingEl = appendBubble("bot", "回答を作成中...");
+
+			try {
+				const res = await fetch("/api/chat", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ query }),
+				});
+				const data = (await res.json()) as {
+					ok?: boolean;
+					answer?: string;
+					error?: string;
+					sources?: Array<{ title: string; url: string }>;
+				};
+				loadingEl.remove();
+				if (res.ok && data.ok && data.answer) {
+					appendBubble("bot", data.answer, data.sources);
+				} else {
+					appendBubble("bot", data.error || "回答を取得できませんでした。");
+				}
+			} catch {
+				loadingEl.remove();
+				appendBubble("bot", "通信エラーが発生しました。時間をおいて再度お試しください。");
+			} finally {
+				input.disabled = false;
+				submitBtn.disabled = false;
+				input.focus();
+			}
+		});
+	}
+
+	initChatWidget();
+	document.addEventListener("astro:after-swap", initChatWidget);
+</script>
+
+<style>
+	.chat-widget {
+		position: fixed;
+		right: 20px;
+		bottom: 20px;
+		z-index: 60;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 10px;
+	}
+
+	.chat-widget__trigger {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		padding: 10px 18px;
+		border: 1px solid var(--color-brand);
+		border-radius: var(--radius-full);
+		background: var(--color-brand);
+		color: var(--color-on-brand);
+		font-size: 0.8125rem;
+		font-weight: 600;
+		cursor: pointer;
+		box-shadow: var(--shadow-card);
+		transition:
+			background-color var(--transition-fast),
+			transform var(--transition-fast);
+	}
+
+	.chat-widget__trigger:hover {
+		background: var(--color-brand-hover);
+		transform: translateY(-1px);
+	}
+
+	.chat-widget__trigger:focus-visible,
+	.chat-widget__icon-btn:focus-visible,
+	.chat-widget__submit:focus-visible {
+		outline: 2px solid var(--color-ring);
+		outline-offset: 2px;
+	}
+
+	.chat-widget__panel {
+		width: min(380px, calc(100vw - 24px));
+		max-height: min(520px, calc(100vh - 96px));
+		display: flex;
+		flex-direction: column;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-xl);
+		background: var(--color-surface);
+		box-shadow: var(--shadow-card-hover);
+		overflow: hidden;
+		transition:
+			width var(--transition-fast),
+			max-height var(--transition-fast);
+	}
+
+	.chat-widget__panel--expanded {
+		width: min(680px, calc(100vw - 40px));
+		height: min(760px, calc(100vh - 96px));
+		max-height: calc(100vh - 96px);
+	}
+
+	.chat-widget__panel--expanded :global(.chat-widget__bubble) {
+		font-size: 0.875rem;
+		line-height: 1.7;
+	}
+
+	.chat-widget__panel[hidden] {
+		display: none;
+	}
+
+	.chat-widget__header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 12px 16px;
+		background: var(--color-brand);
+		color: var(--color-on-brand);
+	}
+
+	.chat-widget__title {
+		font-size: 0.875rem;
+		font-weight: 600;
+	}
+
+	.chat-widget__actions {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+	}
+
+	.chat-widget__icon-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		padding: 4px;
+		border: none;
+		border-radius: var(--radius-sm);
+		background: transparent;
+		color: var(--color-on-brand);
+		cursor: pointer;
+	}
+
+	.chat-widget__icon-btn:hover {
+		background: rgba(255, 255, 255, 0.16);
+	}
+
+	.chat-widget__icon-collapse {
+		display: none;
+	}
+
+	.chat-widget__panel--expanded .chat-widget__icon-expand {
+		display: none;
+	}
+
+	.chat-widget__panel--expanded .chat-widget__icon-collapse {
+		display: block;
+	}
+
+	.chat-widget__messages {
+		flex: 1;
+		overflow-y: auto;
+		padding: 14px;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		background: var(--color-surface);
+	}
+
+	.chat-widget__intro {
+		margin: 0;
+		padding: 8px 12px;
+		border-radius: var(--radius);
+		background: var(--color-fill);
+		font-size: 0.75rem;
+		color: var(--color-muted);
+	}
+
+	.chat-widget :global(.chat-widget__bubble) {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		max-width: 88%;
+		padding: 10px 12px;
+		border-radius: var(--radius-lg);
+		font-size: 0.8125rem;
+		line-height: 1.6;
+	}
+
+	.chat-widget :global(.chat-widget__bubble--user) {
+		align-self: flex-end;
+		background: var(--color-brand);
+		color: var(--color-on-brand);
+	}
+
+	.chat-widget :global(.chat-widget__bubble--bot) {
+		align-self: flex-start;
+		background: var(--color-fill);
+		border: 1px solid var(--color-border);
+		color: var(--color-text);
+	}
+
+	.chat-widget :global(.chat-widget__bubble-text) {
+		margin: 0;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+
+	.chat-widget :global(.chat-widget__inline-link) {
+		color: var(--color-brand);
+		text-decoration: underline;
+		text-underline-offset: 2px;
+		overflow-wrap: anywhere;
+	}
+
+	.chat-widget :global(.chat-widget__inline-link:hover) {
+		color: var(--color-brand-hover);
+	}
+
+	.chat-widget :global(.chat-widget__sources) {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+
+	.chat-widget :global(.chat-widget__source-link) {
+		display: block;
+		padding: 6px 8px;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		background: var(--color-surface);
+		color: var(--color-brand);
+		font-size: 0.75rem;
+		font-weight: 600;
+		text-decoration: none;
+		overflow-wrap: anywhere;
+	}
+
+	.chat-widget :global(.chat-widget__source-link:hover) {
+		border-color: var(--color-brand);
+	}
+
+	.chat-widget__form {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding: 10px 12px;
+		border-top: 1px solid var(--color-border);
+		background: var(--color-surface);
+	}
+
+	.chat-widget__input-row {
+		display: flex;
+		gap: 8px;
+	}
+
+	.chat-widget__input {
+		flex: 1;
+		min-width: 0;
+		padding: 8px 10px;
+		border: 1px solid var(--color-border-strong);
+		border-radius: var(--radius);
+		background: var(--color-surface);
+		color: var(--color-text);
+		font-size: 0.875rem;
+	}
+
+	.chat-widget__submit {
+		padding: 8px 14px;
+		border: 1px solid var(--color-brand);
+		border-radius: var(--radius);
+		background: var(--color-brand);
+		color: var(--color-on-brand);
+		font-size: 0.8125rem;
+		font-weight: 600;
+		cursor: pointer;
+		flex-shrink: 0;
+	}
+
+	.chat-widget__submit:disabled {
+		opacity: 0.6;
+		cursor: not-allowed;
+	}
+
+	.chat-widget__meta {
+		display: flex;
+		justify-content: space-between;
+		font-size: 0.6875rem;
+		color: var(--color-muted);
+	}
+
+	@media (max-width: 480px) {
+		.chat-widget {
+			right: 12px;
+			bottom: 12px;
+		}
+
+		.chat-widget__panel--expanded {
+			width: calc(100vw - 24px);
+			height: calc(100vh - 84px);
+			height: calc(100dvh - 84px);
+			max-height: calc(100dvh - 84px);
+		}
+	}
+</style>

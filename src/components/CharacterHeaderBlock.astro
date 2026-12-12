@@ -1,0 +1,58 @@
+---
+/**
+ * Custom Portable Text Character Header block component (キャラ評価見出し).
+ */
+export interface Props {
+	node: {
+		_type: "characterHeader";
+		_key?: string;
+		eyebrow?: string;
+		name?: string;
+	};
+}
+
+const { node } = Astro.props;
+const eyebrow = node?.eyebrow?.trim() || "";
+const name = node?.name?.trim() || "";
+
+if (!name && !eyebrow) {
+	return null;
+}
+---
+
+<header class="char-header">
+	{eyebrow && <p class="char-header__eyebrow">{eyebrow}</p>}
+	{name && <h2 class="char-header__name">{name}</h2>}
+</header>
+
+<style>
+	.char-header {
+		margin-block: 2rem 1.5rem;
+		padding: 0.75rem 1.125rem 0.7rem;
+		background: var(--color-fill);
+		border-inline-start: 4px solid var(--color-brand);
+		border-block-end: 2px solid var(--color-brand);
+	}
+
+	.char-header__eyebrow {
+		margin: 0 0 0.2rem;
+		font-size: 0.8125rem;
+		font-weight: 500;
+		line-height: 1.4;
+		color: var(--color-text-secondary);
+	}
+
+	.char-header__name {
+		margin: 0;
+		padding-block-end: 0;
+		border-block-end: none;
+		font-size: var(--font-size-2xl);
+		font-weight: 700;
+		line-height: var(--leading-snug);
+		color: var(--color-text);
+	}
+
+	.char-header__name::after {
+		display: none;
+	}
+</style>

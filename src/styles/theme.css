@@ -1,0 +1,130 @@
+/*
+  theme.css -- your theme overrides.
+*/
+
+@font-face {
+	font-family: "SiteLogo";
+	font-style: normal;
+	font-weight: 700;
+	font-display: block;
+	src: url("data:font/woff2;base64,d09GMgABAAAAAAS0ABAAAAAACPwAAARXAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhYbgSwcKAZgP1NUQVREAFwRCAqEfIQWCxIAATYCJAMgBCAFhSgHIAwHG3AHyAQe+O+0P3cyqaZLTxVPk9K7cQGkYrpw9pkqHvkvzA/3S71rjfZq4jP50e8yLKLwbmuw8YA2y6ZqsAnBVMVZd4AHgKjyOAccRgDxxBkJEUDU7CEQRzLpSLvdwQZWjveGJ00U+RrqW9E3FpqdJGaFT6xlJGIQOYly0Z4dBDFipO9b/5+I/mSy9Wv941pgzJyEkQuGQ+IUGNiYICDVU23CJF6LWaqu+CYvzUtP10QvnSm1+AOLHUQXFuEBe4NfLqXn0O4tDdWBaq5HZUpeqSeaqnG1GFABF1Uyo0q/xAG1Zli7c7B+xkvu2jc0HBYGXDgS7h0XCoL1yKK4JPQOiEkLESs93WoEYHDHJNhCLuOFldyLo1AJ0kwfIabaROyKei/Uf9If0e/Sb9Sv1y+zc8NBgdB1VlmIiQKr7zvv+YRYKwrIM0JlQt1XIsuyHLVa27Dasnp1t1hFWKxicnKhYlTkFShdSmdct5F1xHX9XeOZS0sisrzsaabh4ac5/oxy1nsvCRF5N+7Mhe1N1y0vK2ctLiLFCfPdby/0nrmUuo04oyLZ7jv6quMLC01nLS+LyNJS3JkLCxxfXOylYZfQYPry9fFiRfC6pXehe3sh4fo9lLPeszdevbAgWZIxUHCjO8YdPZV8/T/E+8vpMyX7+ei1ny+8+qDppoPn3HjQdPXBC1/7+eqbRxw3j/CNkleformdmtld7/zrge0Dl28ZrN+x/XrV+q2WcnbSpGYrdXw/mvH37uLOpJyKkCu3KX/0cOcD5df6NhNSCvpS33pj5NBvJ5XlP9XtKqk8FPAeq6n2RA75O/dpe6wmn8tl8u6xafbdVpPf6TL5dlspVhqOBPZEquvcRw/6gqU91gpfUlfOSi3/5oG2L8/Z6nnDbv1TrcpJSwzutmraD7tGMn6vKOhIwK3UnPAFj9XVBY9FfLU1EV/waH1d5bGIr2qfo9xq8jtdJm+5zaFV2Exel9Pkr7ACgMDcJ63VHinxm7tXFf4WYzD8fCz/xQOOzYMLv77tog69+X/deEz+9e0LSs8u+T7s/g29+b9h47En7rcx0nEKpV14Df+iSLsxS9dTJA1gls7GzIPP/v5iGCCaDoyuxPOfjefSVUSOjdQviyqjIFE4jBIxItlooJgfjTIOnjQayee4MQoLLYaVZJPoJAzEs3FdLG9EKMQTByy8C+qYYoJeJvERDr3HGaGfZkKNIYYJT2bDTDNHPs7wrjn6mWWEacLMkYrMCOPeZ6aYZQgn1bgJUsM488zhp5cxwCwZ6kvpnUOjnKkoM0ATYNb9+VNMopJOKi5ySKOAIQYJMyWanaMdF6nk2U4GLjrpm6lRSI2k6hzx+DRQTYBqCupHLVZYGlsR5qY5oA2hHNYacE2OXqWBYUKotc7UMBs1RgnRT8iVMX8fMIWxS5tb7kluiJHe4Dx9pNJ/T8GpHTsWHU2YA0wTwtlisH6x0WRbPYTl39b/uNBPuV8+BwAAAA==")
+		format("woff2");
+	unicode-range: U+4c, U+57, U+61-62, U+65, U+6f;
+}
+
+@supports (color: light-dark(#000, #fff)) {
+	:root {
+		--color-bg: light-dark(#fdfdfd, #0a0a0a);
+	}
+}
+
+@supports not (color: light-dark(#000, #fff)) {
+	:root {
+		--color-bg: #fdfdfd;
+	}
+}
+
+:root {
+	--color-content-link: light-dark(#0655b5, #85bdff);
+	/* System font stacks (zero webfont download cost) */
+	--font-body:
+		-apple-system, BlinkMacSystemFont, "Segoe UI",
+		"Hiragino Sans", "Hiragino Kaku Gothic ProN",
+		"Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif;
+	--font-heading: var(--font-body);
+	--font-mono:
+		ui-monospace, "SFMono-Regular", "Menlo", "Monaco", "Consolas",
+		"Liberation Mono", "Courier New", monospace;
+
+	/* Article / page column width (45 chars/line at 16px Japanese text) */
+	--content-width: 720px;
+
+	/* Line heights tuned for Japanese readability */
+	--leading-tight: 1.35;
+	--leading-snug: 1.5;
+	--leading-normal: 1.75;
+	--leading-relaxed: 1.85;
+
+	/* Letter spacing tuned for Japanese headings & body */
+	--tracking-tight: 0em;
+	--tracking-snug: 0.01em;
+
+	/* Brand logo colors (WCAG AAA contrast in both light and dark modes) */
+	--logo-icon-left: light-dark(#748ba7, #94adc9);
+	--logo-icon-right: light-dark(#2c425c, #587699);
+	--logo-text: light-dark(#243850, #e2ecf7);
+
+	/* Brand theme colors (matching the WebLabo navy/slate identity, WCAG AAA contrast) */
+	--color-brand: light-dark(#2c425c, #94adc9);
+	--color-brand-hover: light-dark(#1e3146, #b3c7de);
+	--color-on-brand: light-dark(#ffffff, #0a0a0a);
+	--color-brand-ring: color-mix(in srgb, var(--color-brand) 18%, transparent);
+
+	/* Sharp square corners across cards, images, tags, and buttons */
+	--radius-sm: 0px;
+	--radius: 0px;
+	--radius-lg: 0px;
+	--radius-xl: 0px;
+	--radius-full: 0px;
+
+	/* Ensure muted text meets strict WCAG AA/AAA contrast on #fafafa / #0a0a0a for PageSpeed 100 */
+	--color-muted: light-dark(#595959, #999999);
+}
+
+/* Modern Japanese typography & layout rules */
+:where(:root) {
+	line-break: strict;
+	word-break: normal;
+	overflow-wrap: anywhere;
+	text-spacing-trim: trim-start;
+	text-autospace: normal;
+	scrollbar-gutter: stable;
+}
+
+:where(
+	pre,
+	code,
+	kbd,
+	samp,
+	time,
+	input:not([type="button" i], [type="submit" i], [type="reset" i]),
+	textarea,
+	[contenteditable]
+) {
+	text-autospace: no-autospace;
+}
+
+/* Override Base.astro's text-wrap: balance on headings for Japanese readability */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+	text-wrap: pretty;
+}
+
+/* Primary category chip distinction */
+.chip--category {
+	background: var(--color-brand);
+	color: var(--color-on-brand);
+	box-shadow: none;
+	font-weight: 600;
+}
+
+/* Text selection & scrollbar styling aligned with brand navy/slate palette */
+::selection {
+	background: var(--color-brand);
+	color: var(--color-on-brand);
+}
+
+:root {
+	--color-content-link: light-dark(#0655b5, #85bdff);
+	scrollbar-color: color-mix(in srgb, var(--color-brand) 50%, transparent) var(--color-bg);
+}
+
+.chip--category:hover {
+	background: var(--color-brand-hover);
+	color: var(--color-on-brand);
+	box-shadow: none;
+}

@@ -1,0 +1,113 @@
+:where(.contact-form-admin) .cf-label-style {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 4px;
+  color: var(--kumo-text-secondary, #475569);
+}
+.cf-padding-24px { padding: 24px; }
+.cf-color-dc2626 { color: #dc2626; }
+.cf-max-width-980px { max-width: 980px; }
+.cf-display-flex { display: flex; }
+.cf-justify-content-space-between { justify-content: space-between; }
+.cf-align-items-center { align-items: center; }
+.cf-flex-wrap-wrap { flex-wrap: wrap; }
+.cf-gap-12px { gap: 12px; }
+.cf-margin-bottom-20px { margin-bottom: 20px; }
+.cf-margin-0 { margin: 0; }
+.cf-font-size-22px { font-size: 22px; }
+.cf-font-weight-700 { font-weight: 700; }
+.cf-gap-8px { gap: 8px; }
+.cf-margin-top-6px { margin-top: 6px; }
+.cf-font-size-13px { font-size: 13px; }
+.cf-display-inline-block { display: inline-block; }
+.cf-padding-2px-8px { padding: 2px 8px; }
+.cf-border-radius-999px { border-radius: 999px; }
+.cf-font-size-11px { font-size: 11px; }
+.cf-background-dcfce7 { background: #dcfce7; }
+.cf-background-f1f5f9 { background: #f1f5f9; }
+.cf-color-166534 { color: #166534; }
+.cf-color-475569 { color: #475569; }
+.cf-display-inline-flex { display: inline-flex; }
+.cf-gap-5px { gap: 5px; }
+.cf-padding-4px-10px { padding: 4px 10px; }
+.cf-text-decoration-none { text-decoration: none; }
+.cf-opacity-0-75 { opacity: 0.75; }
+.cf-padding-12px-16px { padding: 12px 16px; }
+.cf-border-radius-8px { border-radius: 8px; }
+.cf-margin-bottom-16px { margin-bottom: 16px; }
+.cf-font-weight-600 { font-weight: 600; }
+.cf-background-ecfdf5 { background: #ecfdf5; }
+.cf-background-fef2f2 { background: #fef2f2; }
+.cf-color-065f46 { color: #065f46; }
+.cf-color-991b1b { color: #991b1b; }
+.cf-border-1px-solid-6ee7b7 { border: 1px solid #6ee7b7; }
+.cf-border-1px-solid-fecaca { border: 1px solid #fecaca; }
+.cf-gap-10px { gap: 10px; }
+.cf-width-auto { width: auto; }
+.cf-min-width-260px { min-width: 260px; }
+.cf-margin-0-0-14px { margin: 0 0 14px; }
+.cf-font-size-16px { font-size: 16px; }
+.cf-display-grid { display: grid; }
+.cf-grid-template-columns-repeat-auto-fit-minmax-240px-1fr { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.cf-margin-top-12px { margin-top: 12px; }
+.cf-min-height-64px { min-height: 64px; }
+.cf-grid-template-columns-repeat-auto-fit-minmax-260px-1fr { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.cf-gap-20px { gap: 20px; }
+.cf-margin-top-14px { margin-top: 14px; }
+.cf-gap-6px { gap: 6px; }
+.cf-margin-top-16px { margin-top: 16px; }
+.cf-padding-top-14px { padding-top: 14px; }
+.cf-border-top-1px-solid-var-kumo-border-default-e2e8f0 { border-top: 1px solid var(--kumo-border-default, #e2e8f0); }
+.cf-margin-0-0-10px { margin: 0 0 10px; }
+.cf-font-size-14px { font-size: 14px; }
+.cf-margin-bottom-14px { margin-bottom: 14px; }
+.cf-border-1px-solid-var-kumo-border-default-e2e8f0 { border: 1px solid var(--kumo-border-default, #e2e8f0); }
+.cf-padding-14px { padding: 14px; }
+.cf-margin-bottom-12px { margin-bottom: 12px; }
+.cf-margin-bottom-10px { margin-bottom: 10px; }
+.cf-grid-template-columns-repeat-auto-fit-minmax-170px-1fr { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.cf-grid-template-columns-1fr-auto { grid-template-columns: 1fr auto; }
+.cf-align-items-end { align-items: end; }
+.cf-margin-top-10px { margin-top: 10px; }
+.cf-padding-bottom-8px { padding-bottom: 8px; }
+.cf-min-height-88px { min-height: 88px; }
+.cf-justify-content-flex-end { justify-content: flex-end; }
+.cf-margin-top-8px { margin-top: 8px; }
+.cf-padding-10px-14px { padding: 10px 14px; }
+.cf-background-f8fafc { background: #f8fafc; }
+.cf-border-1px-solid-e2e8f0 { border: 1px solid #e2e8f0; }
+.cf-font-size-12px { font-size: 12px; }
+.cf-max-width-680px { max-width: 680px; }
+.cf-margin-0-auto { margin: 0 auto; }
+.cf-margin-0-0-8px { margin: 0 0 8px; }
+.cf-font-size-24px { font-size: 24px; }
+.cf-margin-0-0-20px { margin: 0 0 20px; }
+.cf-opacity-0-8 { opacity: 0.8; }
+.cf-line-height-1-6 { line-height: 1.6; }
+.cf-gap-16px { gap: 16px; }
+.cf-margin-left-6px { margin-left: 6px; }
+.cf-padding-1px-6px { padding: 1px 6px; }
+.cf-border-radius-4px { border-radius: 4px; }
+.cf-background-fee2e2 { background: #fee2e2; }
+.cf-color-b91c1c { color: #b91c1c; }
+.cf-grid-template-columns-1fr-1fr { grid-template-columns: 1fr 1fr; }
+.cf-padding-0-6px { padding: 0 6px; }
+.cf-width-160px { width: 160px; }
+.cf-padding-top-4px { padding-top: 4px; }
+.cf-min-height-120px { min-height: 120px; }
+.cf-text-align-right { text-align: right; }
+.cf-opacity-0-65 { opacity: 0.65; }
+.cf-margin-top-4px { margin-top: 4px; }
+.cf-min-width-180px { min-width: 180px; }
+.cf-min-width-220px { min-width: 220px; }
+.cf-padding-10px-12px { padding: 10px 12px; }
+.cf-cursor-pointer { cursor: pointer; }
+.cf-padding-12px-14px { padding: 12px 14px; }
+.cf-margin-bottom-8px { margin-bottom: 8px; }
+.cf-color-334155 { color: #334155; }
+.cf-opacity-0-7 { opacity: 0.7; }
+.cf-padding-4px-8px { padding: 4px 8px; }
+.cf-white-space-pre-wrap { white-space: pre-wrap; }
+.cf-font-family-inherit { font-family: inherit; }
+.cf-opacity-0-9 { opacity: 0.9; }

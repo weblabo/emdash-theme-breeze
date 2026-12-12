@@ -1,0 +1,805 @@
+---
+import {
+	getEmDashEntry,
+	getEmDashCollection,
+	getTermsForEntries,
+	getSeoMeta,
+	decodeSlug,
+	getSiteSettings,
+} from "emdash";
+import { Image, PortableText } from "emdash/ui";
+import Base from "../../layouts/Base.astro";
+import PreviewAudit from "../../plugins/preview-audit/PreviewAudit.astro";
+import PostCard from "../../components/PostCard.astro";
+import Breadcrumb from "../../components/Breadcrumb.astro";
+import ShareButtons from "../../components/ShareButtons.astro";
+import PostNav from "../../components/PostNav.astro";
+import CodeBlock from "../../components/CodeBlock.astro";
+import FileBlock from "../../components/FileBlock.astro";
+import CalloutBlock from "../../components/CalloutBlock.astro";
+import CharacterBuildBlock from "../../components/CharacterBuildBlock.astro";
+import CharacterHeaderBlock from "../../components/CharacterHeaderBlock.astro";
+import TableBlock from "../../components/TableBlock.astro";
+import LinkMark from "../../components/LinkMark.astro";
+import Lightbox from "../../components/Lightbox.astro";
+import { formatDate } from "../../utils/locale";
+import { formatReadingTime, getReadingStats } from "../../utils/reading-time";
+import { resolveBlogSiteIdentity } from "../../utils/site-identity";
+import { serializeJsonLd } from "../../utils/json-ld";
+import "../../styles/prose.css";
+
+const slug = decodeSlug(Astro.params.slug);
+
+if (!slug) {
+	return Astro.rewrite("/404");
+}
+
+async function fetchViewRankSlugs(currentSlug: string): Promise<string[]> {
+	const ranked: string[] = [];
+	try {
+		const { env } = (await import("cloudflare:workers")) as {
+			env: { DB?: D1Database };
+		};
+		if (env.DB) {
+			const { results } = await env.DB.prepare(
+				`SELECT slug FROM _breeze_post_views
+				 WHERE slug != ?1
+				 ORDER BY views DESC, updated_at DESC
+				 LIMIT 6`,
+			)
+				.bind(currentSlug)
+				.all<{ slug: string }>();
+			for (const row of results ?? []) {
+				if (row.slug) ranked.push(row.slug);
+			}
+		}
+	} catch {
+		// Ignore D1 errors in local/static fallback
+	}
+	return ranked;
+}
+
+const [
+	{ entry: post, cacheHint, isPreview },
+	siteSettings,
+	{ entries: allPosts, cacheHint: allPostsCacheHint },
+	viewRankSlugs,
+] = await Promise.all([
+	getEmDashEntry("posts", slug),
+	getSiteSettings(),
+	getEmDashCollection("posts", {
+		orderBy: { published_at: "desc" },
+		limit: 200,
+	}),
+	fetchViewRankSlugs(slug),
+]);
+
+if (!post) {
+	return Astro.rewrite("/404");
+}
+
+if (Astro.cache?.enabled) {
+	Astro.cache.set(cacheHint);
+	Astro.cache.set(allPostsCacheHint);
+}
+
+// Get featured image URL for OG fallback
+// The image may have src (external) or meta.storageKey (local)
+function getImageUrl(img: unknown): string | undefined {
+	if (!img || typeof img !== "object") return undefined;
+	const image = img as Record<string, unknown>;
+	// Check for direct src
+	if (typeof image.src === "string" && image.src) {
+		return image.src.startsWith("http")
+			? image.src
+			: `${Astro.url.origin}${image.src}`;
+	}
+	// Build from storageKey for local images
+	const meta = image.meta as Record<string, unknown> | undefined;
+	const storageKey =
+		(typeof meta?.storageKey === "string" ? meta.storageKey : undefined) ||
+		(typeof image.id === "string" ? image.id : undefined);
+	if (storageKey) {
+		return `${Astro.url.origin}/_emdash/api/media/file/${storageKey}`;
+	}
+	return undefined;
+}
+const featuredImageUrl = getImageUrl(post.data.featured_image);
+const dynamicOgImage = `${Astro.url.origin}/og/${encodeURIComponent(slug)}.png`;
+const { siteTitle } = resolveBlogSiteIdentity(siteSettings);
+
+// Generate SEO meta from content
+const seo = getSeoMeta(post, {
+	siteTitle,
+	siteUrl: Astro.url.origin,
+	path: Astro.url.pathname.replace(/\/$/, ""),
+	defaultOgImage: featuredImageUrl ?? dynamicOgImage,
+});
+
+// This post's categories & tags are already hydrated onto the entry by getEmDashEntry —
+// no extra query needed.
+const categories = post.data.terms?.category ?? [];
+const primaryCategory = categories[0];
+const tags = post.data.terms?.tag ?? [];
+
+// Prev (older) and Next (newer) posts in chronological order
+const currentIndex = allPosts.findIndex((p) => p.id === post.id);
+const nextEntry = currentIndex > 0 ? allPosts[currentIndex - 1] : null;
+const prevEntry =
+	currentIndex >= 0 && currentIndex < allPosts.length - 1
+		? allPosts[currentIndex + 1]
+		: null;
+
+// Related posts: score candidates by shared tags (x10) + shared categories (x3),
+// keeping chronological order (newest first) as tie-breaker.
+const candidatePosts = allPosts.filter((p) => p.id !== post.id);
+const candidateIds = candidatePosts.map((p) => p.data.id);
+const [allCatsByEntry, allTagsByEntry] = await Promise.all([
+	getTermsForEntries("posts", candidateIds, "category"),
+	getTermsForEntries("posts", candidateIds, "tag"),
+]);
+
+const prevPostNav = prevEntry
+	? {
+			slug: prevEntry.id,
+			title: prevEntry.data.title || "記事",
+			image: prevEntry.data.featured_image,
+			category: allCatsByEntry.get(prevEntry.data.id)?.[0]?.label,
+		}
+	: null;
+const nextPostNav = nextEntry
+	? {
+			slug: nextEntry.id,
+			title: nextEntry.data.title || "記事",
+			image: nextEntry.data.featured_image,
+			category: allCatsByEntry.get(nextEntry.data.id)?.[0]?.label,
+		}
+	: null;
+
+const currentCatSlugs = new Set(categories.map((c) => c.slug));
+const currentTagSlugs = new Set(tags.map((t) => t.slug));
+
+const otherPostsWithTags = candidatePosts
+	.map((p, idx) => {
+		const pCats = allCatsByEntry.get(p.data.id) ?? [];
+		const pTags = allTagsByEntry.get(p.data.id) ?? [];
+		const tagMatches = pTags.filter((t) => currentTagSlugs.has(t.slug)).length;
+		const catMatches = pCats.filter((c) => currentCatSlugs.has(c.slug)).length;
+		const score = tagMatches * 10 + catMatches * 3;
+		return {
+			post: p,
+			score,
+			idx,
+			categories: pCats.map((c) => ({ slug: c.slug, label: c.label })),
+			tags: pTags.map((t) => ({ slug: t.slug, label: t.label })),
+		};
+	})
+	.sort((a, b) => b.score - a.score || a.idx - b.idx)
+	.slice(0, 3);
+
+// Popular posts: match ranked slugs from D1, falling back to remaining posts
+const candidateBySlug = new Map(candidatePosts.map((p) => [p.id, p]));
+const relatedSlugSet = new Set(otherPostsWithTags.map((item) => item.post.id));
+const popularCandidates: typeof candidatePosts = [];
+const seenPopular = new Set<string>();
+
+for (const rankedSlug of viewRankSlugs) {
+	const matched = candidateBySlug.get(rankedSlug);
+	if (matched && !seenPopular.has(matched.id)) {
+		popularCandidates.push(matched);
+		seenPopular.add(matched.id);
+		if (popularCandidates.length >= 3) break;
+	}
+}
+for (const fallbackPost of candidatePosts) {
+	if (popularCandidates.length >= 3) break;
+	if (!seenPopular.has(fallbackPost.id) && !relatedSlugSet.has(fallbackPost.id)) {
+		popularCandidates.push(fallbackPost);
+		seenPopular.add(fallbackPost.id);
+	}
+}
+for (const fallbackPost of candidatePosts) {
+	if (popularCandidates.length >= 3) break;
+	if (!seenPopular.has(fallbackPost.id)) {
+		popularCandidates.push(fallbackPost);
+		seenPopular.add(fallbackPost.id);
+	}
+}
+
+const popularPosts = popularCandidates.map((p) => ({
+	post: p,
+	categories: (allCatsByEntry.get(p.data.id) ?? []).map((c) => ({ slug: c.slug, label: c.label })),
+	tags: (allTagsByEntry.get(p.data.id) ?? []).map((t) => ({ slug: t.slug, label: t.label })),
+}));
+
+const publishedAt = post.data.publishedAt ?? null;
+const updatedAt = post.data.updatedAt ?? null;
+const publishDate = publishedAt ? formatDate(publishedAt, "long") : null;
+const updateDate = updatedAt ? formatDate(updatedAt, "long") : null;
+const showUpdatedDate = Boolean(updateDate && updateDate !== publishDate);
+const { minutes: readingMinutes, charCount } = getReadingStats(post.data.content);
+const readingTimeLabel = formatReadingTime(readingMinutes, charCount);
+
+// The script below builds the table of contents and has the final say; this
+// guess keeps the sidebar from shifting when the page loads.
+const hasHeadings = (post.data.content ?? []).some(
+	(block) =>
+		block._type === "block" &&
+		"style" in block &&
+		(block.style === "h2" || block.style === "h3"),
+);
+const shareUrl =
+	seo.canonical ??
+	new URL(Astro.url.pathname.replace(/\/$/, "") || "/", Astro.url.origin).toString();
+const breadcrumbItems = [
+	{ label: "ホーム", href: "/" },
+	primaryCategory
+		? { label: primaryCategory.label, href: `/category/${primaryCategory.slug}` }
+		: { label: "すべての記事", href: "/posts" },
+	{ label: post.data.title || "記事" },
+];
+
+const postImage = featuredImageUrl ?? seo.ogImage;
+const postBylines = (
+	post.data as {
+		bylines?: Array<{ displayName?: string; byline?: { displayName?: string } }>;
+	}
+).bylines;
+const primaryAuthorName =
+	postBylines?.[0]?.displayName ?? postBylines?.[0]?.byline?.displayName ?? siteTitle;
+
+const blogPostingJsonLd = {
+	"@context": "https://schema.org",
+	"@type": "BlogPosting",
+	headline: post.data.title || seo.title,
+	description: post.data.excerpt || seo.description || undefined,
+	image: postImage ? [postImage] : undefined,
+	datePublished: publishedAt ? publishedAt.toISOString() : undefined,
+	dateModified: (updatedAt ?? publishedAt)?.toISOString(),
+	mainEntityOfPage: {
+		"@type": "WebPage",
+		"@id": shareUrl,
+	},
+	author: {
+		"@type": "Person",
+		name: primaryAuthorName,
+	},
+	publisher: {
+		"@type": "Organization",
+		name: siteTitle,
+		logo: {
+			"@type": "ImageObject",
+			url: `${Astro.url.origin}/favicon-192.avif`,
+		},
+	},
+	...(primaryCategory ? { articleSection: primaryCategory.label } : {}),
+	...(tags.length > 0 ? { keywords: tags.map((t) => t.label).join(", ") } : {}),
+};
+---
+
+<Base
+	title={seo.title}
+	pageTitle={seo.ogTitle}
+	description={seo.description}
+	image={seo.ogImage}
+	canonical={seo.canonical}
+	robots={seo.robots}
+	type="article"
+	publishedTime={post.data.publishedAt?.toISOString() ?? null}
+	modifiedTime={post.data.updatedAt.toISOString()}
+	content={{ collection: "posts", id: post.data.id, slug }}
+>
+	{isPreview && <PreviewAudit />}
+	<article class="post">
+		<script type="application/ld+json" set:html={serializeJsonLd(blogPostingJsonLd)} />
+		<header class="intro post-header">
+			<div class="frame">
+				<div class="post-header__inner">
+					<Breadcrumb items={breadcrumbItems} class="post-header__breadcrumb" />
+					{
+						(categories.length > 0 || tags.length > 0) && (
+							<ul class="chips post-header__tags" aria-label="カテゴリー・タグ">
+								{categories.map((c) => (
+									<li>
+										<a href={`/category/${c.slug}`} class="chip chip--category">
+											{c.label}
+										</a>
+									</li>
+								))}
+								{tags.map((t) => (
+									<li>
+										<a href={`/tag/${t.slug}`} class="chip">
+											{t.label}
+										</a>
+									</li>
+								))}
+							</ul>
+						)
+					}
+					<h1 class="intro__title post-header__title" {...post.edit.title}>
+						{post.data.title}
+					</h1>
+					{
+						post.data.excerpt && (
+							<p class="intro__lead post-header__lead" {...post.edit.excerpt}>
+								{post.data.excerpt}
+							</p>
+						)
+					}
+					{
+						publishedAt && (
+							<div class="post-header__meta">
+								<p class="post-header__dateline">
+									<span>
+										公開: <time datetime={publishedAt.toISOString()}>{publishDate}</time>
+									</span>
+									{showUpdatedDate && updatedAt && (
+										<span class="post-header__updated">
+											{" "}
+											/ 更新: <time datetime={updatedAt.toISOString()}>{updateDate}</time>
+										</span>
+									)}
+								</p>
+							</div>
+						)
+					}
+				</div>
+			</div>
+		</header>
+
+		{
+			post.data.featured_image && (
+				<div class="band post-hero">
+					<div class="frame">
+						<div class="post-hero__inner">
+							<div class="post-hero__media" {...post.edit.featured_image}>
+								<Image
+									image={post.data.featured_image}
+									sizes="(min-width: 768px) 720px, 92vw"
+									priority
+								/>
+							</div>
+						</div>
+					</div>
+				</div>
+			)
+		}
+
+		<div class="band section">
+			<div class="frame">
+				<div class="post-main">
+					{
+						hasHeadings && (
+							<details class="post-toc" open data-toc>
+								<summary class="post-toc__summary">
+									<span class="post-toc__title">
+										<svg
+											viewBox="0 0 24 24"
+											width="16"
+											height="16"
+											fill="none"
+											stroke="currentColor"
+											stroke-width="2"
+											stroke-linecap="round"
+											stroke-linejoin="round"
+											aria-hidden="true"
+										>
+											<line x1="8" y1="6" x2="21" y2="6" />
+											<line x1="8" y1="12" x2="21" y2="12" />
+											<line x1="8" y1="18" x2="21" y2="18" />
+											<line x1="3" y1="6" x2="3.01" y2="6" />
+											<line x1="3" y1="12" x2="3.01" y2="12" />
+											<line x1="3" y1="18" x2="3.01" y2="18" />
+										</svg>
+										目次
+									</span>
+									<span class="post-toc__meta">
+										<span class="post-toc__reading-time">{readingTimeLabel}</span>
+										<svg
+											class="post-toc__chevron"
+											viewBox="0 0 24 24"
+											width="16"
+											height="16"
+											stroke="currentColor"
+											stroke-width="2"
+											fill="none"
+											stroke-linecap="round"
+											stroke-linejoin="round"
+											aria-hidden="true"
+										>
+											<path d="m6 9 6 6 6-6" />
+										</svg>
+									</span>
+								</summary>
+								<ol class="toc__list" data-toc-list />
+							</details>
+						)
+					}
+
+					<div class="prose" data-post-content>
+						<PortableText
+							value={post.data.content}
+							components={{
+								type: {
+									code: CodeBlock,
+									file: FileBlock,
+									callout: CalloutBlock,
+									table: TableBlock,
+									characterHeader: CharacterHeaderBlock,
+									characterBuild: CharacterBuildBlock,
+								},
+								mark: { link: LinkMark },
+							}}
+						/>
+					</div>
+
+					<ShareButtons url={shareUrl} title={post.data.title || siteTitle} />
+					<PostNav prev={prevPostNav} next={nextPostNav} />
+				</div>
+			</div>
+		</div>
+		<Lightbox />
+	</article>
+
+	{
+		otherPostsWithTags.length > 0 && (
+			<section class="band section" aria-labelledby="continue-reading">
+				<div class="frame related">
+					<div class="section-head">
+						<h2 id="continue-reading" class="section-head__title">
+							あわせて読みたい
+						</h2>
+						<a href="/posts" class="arrow-link">
+							すべての記事
+							<svg
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.75"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M5 12h14" />
+								<path d="m12 5 7 7-7 7" />
+							</svg>
+						</a>
+					</div>
+					<div class="post-grid">
+						{otherPostsWithTags.map(({ post: p, categories: postCats, tags: postTags }) => (
+							<PostCard
+								post={p}
+								categories={postCats}
+								tags={postTags}
+								variant="card"
+								headingLevel={3}
+							/>
+						))}
+					</div>
+				</div>
+			</section>
+		)
+	}
+
+	{
+		popularPosts.length > 0 && (
+			<section class="band section" aria-labelledby="popular-posts">
+				<div class="frame related">
+					<div class="section-head">
+						<h2 id="popular-posts" class="section-head__title">
+							人気の記事
+						</h2>
+						<a href="/posts" class="arrow-link">
+							すべての記事
+							<svg
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.75"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M5 12h14" />
+								<path d="m12 5 7 7-7 7" />
+							</svg>
+						</a>
+					</div>
+					<div class="post-grid">
+						{popularPosts.map(({ post: p, categories: postCats, tags: postTags }) => (
+							<PostCard
+								post={p}
+								categories={postCats}
+								tags={postTags}
+								variant="card"
+								headingLevel={3}
+							/>
+						))}
+					</div>
+				</div>
+			</section>
+		)
+	}
+
+	<script is:inline define:vars={{ viewSlug: slug }}>
+		(() => {
+			try {
+				const key = "wv:" + viewSlug;
+				if (sessionStorage.getItem(key)) return;
+				sessionStorage.setItem(key, "1");
+				const payload = JSON.stringify({ slug: viewSlug });
+				if (navigator.sendBeacon) {
+					navigator.sendBeacon("/api/views", new Blob([payload], { type: "application/json" }));
+				} else {
+					fetch("/api/views", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: payload,
+						keepalive: true,
+					}).catch(() => {});
+				}
+			} catch {
+				// Ignore storage/network errors
+			}
+		})();
+	</script>
+
+	<script>
+		// Build the table of contents from the body's h2/h3 headings
+		function buildToc() {
+			const content = document.querySelector("[data-post-content]");
+			const toc = document.querySelector<HTMLElement>("[data-toc]");
+			const list = document.querySelector("[data-toc-list]");
+			if (!content || !toc || !list) return;
+
+			const headings = [
+				...content.querySelectorAll<HTMLHeadingElement>("h2, h3"),
+			];
+			toc.hidden = headings.length === 0;
+			if (headings.length === 0) return;
+
+			const links = new Map<Element, HTMLAnchorElement>();
+			headings.forEach((heading, index) => {
+				if (!heading.id) {
+					heading.id = `heading-${index}`;
+				}
+
+				const item = document.createElement("li");
+				item.className =
+					heading.tagName === "H3"
+						? "toc__item toc__item--nested"
+						: "toc__item";
+
+				const link = document.createElement("a");
+				link.href = `#${heading.id}`;
+				link.className = "toc__link";
+				link.textContent = heading.textContent;
+
+				item.appendChild(link);
+				list.appendChild(item);
+				links.set(heading, link);
+			});
+
+		}
+
+		buildToc();
+	</script>
+</Base>
+
+<style>
+	/* Header */
+	.post-header {
+		padding-block: clamp(2rem, 1.25rem + 3vw, 4rem)
+			clamp(2.5rem, 1.75rem + 2.5vw, 3.5rem);
+	}
+
+	.post-header__inner {
+		max-width: var(--content-width);
+		margin-inline: auto;
+	}
+
+	.back-link {
+		margin-block-end: clamp(2rem, 1.5rem + 2vw, 3rem);
+	}
+
+	.back-link:hover svg {
+		translate: -2px 0;
+	}
+
+	.back-link:hover svg:dir(rtl) {
+		translate: 2px 0;
+	}
+
+	.post-header__tags {
+		margin-block-end: var(--spacing-5);
+	}
+
+	.post-header__title {
+		font-size: 2rem;
+		line-height: 1.35;
+		max-width: none;
+	}
+
+	.post-header__lead {
+		font-size: var(--font-size-xl);
+		line-height: var(--leading-normal);
+		max-width: none;
+	}
+
+	.post-header__meta {
+		--avatar-ring: var(--color-bg);
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--spacing-3) var(--spacing-5);
+		margin-block-start: var(--spacing-8);
+	}
+
+	/* The meta rail is hidden at these widths, so names wrap instead of truncating */
+	.post-header__meta :global(.byline__names) {
+		overflow: visible;
+		white-space: normal;
+	}
+
+	.post-header__dateline {
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: var(--spacing-2);
+		font-size: var(--font-size-sm);
+		color: var(--color-muted);
+		font-variant-numeric: tabular-nums;
+	}
+
+	/* Featured image */
+	.post-hero {
+		padding-block: clamp(1rem, 0.5rem + 2vw, 2rem);
+	}
+
+	.post-hero__inner {
+		max-width: var(--content-width);
+		margin-inline: auto;
+	}
+
+	.post-hero__media {
+		position: relative;
+		overflow: hidden;
+		aspect-ratio: 16 / 9;
+		border-radius: 0;
+		background: var(--color-fill);
+	}
+
+	.post-hero__media::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		outline: 1px solid var(--color-media-outline);
+		outline-offset: -1px;
+		pointer-events: none;
+	}
+
+	.post-hero__media :global(img) {
+		width: 100%;
+		max-width: none;
+		height: 100%;
+		object-fit: cover;
+	}
+
+	/* Post main column: true 1-column reading view */
+	.post-main {
+		width: 100%;
+		max-width: var(--content-width);
+		margin-inline: auto;
+	}
+
+	/* Table of Contents (collapsible, placed right above body) */
+	.post-toc {
+		margin-block-end: var(--spacing-10);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-lg);
+		background: var(--color-surface);
+		padding: 16px 20px;
+		box-shadow: var(--shadow-sm);
+	}
+
+	.post-toc[hidden] {
+		display: none;
+	}
+
+	.post-toc__summary {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		cursor: pointer;
+		list-style: none;
+		user-select: none;
+	}
+
+	.post-toc__summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.post-toc__title {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		font-size: var(--font-size-base);
+		font-weight: 600;
+		color: var(--color-text);
+	}
+
+	.post-toc__meta {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.post-toc__reading-time {
+		font-size: var(--font-size-xs);
+		color: var(--color-muted);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.post-toc__chevron {
+		color: var(--color-muted);
+		transition: transform var(--transition-fast);
+	}
+
+	.post-toc[open] .post-toc__chevron {
+		transform: rotate(180deg);
+	}
+
+	.post-toc .toc__list {
+		margin-top: 14px;
+		padding-top: 14px;
+		border-top: 1px solid var(--color-border);
+		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding-inline-start: 0;
+	}
+
+	.post-toc :global(.toc__item) {
+		line-height: var(--leading-snug);
+	}
+
+	.post-toc :global(.toc__item--nested) {
+		margin-inline-start: 18px;
+		font-size: var(--font-size-sm);
+	}
+
+	.post-toc :global(.toc__link) {
+		display: inline-block;
+		color: var(--color-content-link);
+		text-decoration: none;
+		font-size: var(--font-size-sm);
+		transition: color var(--transition-fast);
+	}
+
+	/* Continue reading */
+	.related {
+		container-type: inline-size;
+	}
+
+	.related .post-grid {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+	}
+
+	@container (min-width: 31.5rem) and (max-width: 47.99rem) {
+		.related .post-grid > :global(:nth-child(3)) {
+			display: none;
+		}
+	}
+
+	@media (max-width: 720px) {
+		.post-header__lead {
+			font-size: var(--font-size-lg);
+		}
+
+		.post-hero__media {
+			aspect-ratio: 16 / 9;
+			border-radius: 0;
+		}
+	}
+</style>

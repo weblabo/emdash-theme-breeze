@@ -1,0 +1,13 @@
+.audit-batch { padding: 1rem; overflow-wrap: anywhere; }
+
+
+.audit-scroll { overflow-x: auto; }
+.audit-frames { position: fixed; left: -200vw; top: 0; pointer-events: none; }
+.audit-frames iframe { width: 100vw; height: 100vh; }
+.audit-results th[scope="row"] { font-weight: normal; }
+.audit-results { width: 100%; border-collapse: collapse; }
+.audit-results th, .audit-results td { padding: .6rem .75rem; border-bottom: 1px solid #94a3b8; text-align: start; vertical-align: top; }
+.audit-results thead th { white-space: nowrap; }
+.audit-results .count { text-align: right; font-variant-numeric: tabular-nums; }
+.audit-results a { color: #174ea6; text-decoration: underline; text-underline-offset: .16em; }
+.audit-results summary { cursor: pointer; }

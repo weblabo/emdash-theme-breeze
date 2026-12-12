@@ -1,0 +1,40 @@
+{
+  "name": "emdash-theme-breeze",
+  "version": "0.0.3",
+  "private": true,
+  "type": "module",
+  "emdash": {
+    "label": "Blog",
+    "seed": "seed/seed.json"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "deploy": "astro build && wrangler deploy",
+    "typecheck": "astro check"
+  },
+  "dependencies": {
+    "@astrojs/cloudflare": "^14.3.1",
+    "@astrojs/react": "^7.0.0",
+    "@cf-wasm/resvg": "^0.4.0",
+    "@cloudflare/puppeteer": "^2.0.1",
+    "@emdash-cms/cloudflare": "^1.7.1",
+    "astro": "^7.3.2",
+    "axe-core": "^4.14.1",
+    "emdash": "^1.7.1",
+    "prismjs": "^1.30.0",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "satori": "^0.64.3",
+    "twitter-text": "^3.1.0",
+    "yoga-wasm-web": "^0.3.3"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.10",
+    "@cloudflare/workers-types": "^5.20260820.1",
+    "@types/twitter-text": "^3.1.10",
+    "lightningcss": "^1.33.0",
+    "wrangler": "^4.125.0"
+  }
+}

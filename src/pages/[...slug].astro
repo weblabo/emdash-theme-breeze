@@ -1,0 +1,1301 @@
+---
+import { readBody } from "../utils/bounded-body";
+import { verifyTurnstileToken } from "../utils/turnstile";
+import { getSiteSettings } from "emdash";
+import Base from "../layouts/Base.astro";
+import Breadcrumb from "../components/Breadcrumb.astro";
+import { resolveBlogSiteIdentity } from "../utils/site-identity";
+import {
+	getContactFormByPath,
+	sanitizeDynamicContactInput,
+	validateDynamicContactInput,
+	saveAndNotifyDynamicContact,
+	type ContactErrors,
+	type DynamicContactSubmission,
+} from "../utils/contact";
+
+const { siteTitle } = resolveBlogSiteIdentity(await getSiteSettings());
+const requestPath = Astro.url.pathname.replace(/\/+$/, "") || "/";
+const formConfig = await getContactFormByPath(requestPath);
+if (!formConfig) {
+	return Astro.rewrite("/404");
+}
+
+type Step = "input" | "confirm" | "done";
+
+let step: Step = Astro.url.searchParams.get("sent") === "1" ? "done" : "input";
+const initialValues: Record<string, string> = {};
+const initialConfirmValues: Record<string, string> = {};
+const initialAddressParts: Record<string, { zip: string; prefCity: string; street: string }> = {};
+const initialNameParts: Record<string, { last: string; first: string }> = {};
+for (const field of formConfig.fields) {
+	initialValues[field.id] = "";
+	if (field.type === "email" && field.confirmEmail) {
+		initialConfirmValues[field.id] = "";
+	}
+	if (field.type === "address") {
+		initialAddressParts[field.id] = { zip: "", prefCity: "", street: "" };
+	}
+	if (field.type === "name_split" || field.type === "kana_split") {
+		initialNameParts[field.id] = { last: "", first: "" };
+	}
+}
+let submission: DynamicContactSubmission = {
+	values: initialValues,
+	confirmValues: initialConfirmValues,
+	addressParts: initialAddressParts,
+	nameParts: initialNameParts,
+	privacyAgreed: false,
+	website: "",
+};
+let errors: ContactErrors = {};
+let turnstileSiteKey = "";
+let turnstileSecretKey = "";
+try {
+	const { env } = await import("cloudflare:workers");
+	turnstileSiteKey = env.TURNSTILE_SITE_KEY?.trim() ?? "";
+	turnstileSecretKey = env.TURNSTILE_SECRET_KEY?.trim() ?? "";
+} catch {
+	// Ignore outside Workers runtime
+}
+
+if (Astro.request.method === "POST") {
+	try {
+		if (Astro.request.headers.get("content-type")?.split(";")[0] !== "application/x-www-form-urlencoded") return new Response(null, { status: 415 });
+        const { env } = await import("cloudflare:workers");
+        const client = Astro.request.headers.get("CF-Connecting-IP") || "local";
+        if (!(await env.CONTACT_LIMIT.limit({ key: client })).success) return new Response(null, { status: 429 });
+        let bytes;
+        try { bytes = await readBody(Astro.request.body, 65536); } catch { return new Response(null, { status: 413 }); }
+        const formData = new FormData();
+        for (const [key, value] of new URLSearchParams(new TextDecoder().decode(bytes))) formData.append(key, value);
+		const action = String(formData.get("action") ?? "confirm");
+
+		submission = sanitizeDynamicContactInput(formData, formConfig);
+
+		if (action === "back") {
+			step = "input";
+		} else {
+			errors = validateDynamicContactInput(submission, formConfig);
+			if (Object.keys(errors).length > 0) {
+				step = "input";
+			} else if (action === "submit") {
+				if (turnstileSiteKey && !turnstileSecretKey) {
+					errors.form = "ボット検証の設定が未完了です。時間をおいて再度お試しください。";
+					step = "confirm";
+				} else if (turnstileSiteKey && turnstileSecretKey) {
+					const turnstileToken = String(formData.get("cf-turnstile-response") ?? "");
+					const verifyRes = await verifyTurnstileToken({
+						token: turnstileToken,
+						secret: turnstileSecretKey,
+						remoteIp: client !== "local" ? client : undefined,
+					});
+					if (!verifyRes.ok) {
+						errors.form = "ボット検証に失敗しました。認証を完了してからもう一度送信してください。";
+						step = "confirm";
+					}
+				}
+
+				if (Object.keys(errors).length === 0) {
+					const ip =
+						Astro.request.headers.get("CF-Connecting-IP") ??
+						Astro.request.headers.get("X-Forwarded-For");
+					const userAgent = Astro.request.headers.get("User-Agent");
+
+					await saveAndNotifyDynamicContact(submission, formConfig, {
+						ip,
+						userAgent,
+						siteTitle,
+						siteUrl: Astro.url.origin,
+					});
+
+					return Astro.redirect(`${formConfig.formPath}?sent=1`, 303);
+				}
+			} else {
+				step = "confirm";
+			}
+		}
+	} catch (err) {
+		console.error("[contact] Failed to process form:", err);
+		errors.form = "送信処理中にエラーが発生しました。時間をおいて再度お試しください。";
+		step = "input";
+	}
+}
+---
+
+<Base
+	title={formConfig.pageTitle}
+	description={`${siteTitle}へのお問い合わせフォーム。サイトへのご意見・ご要望、お仕事のご依頼などを受け付けています。`}
+>
+	<section class="band contact-page">
+		<div class="frame contact-page__inner">
+			<Breadcrumb
+				items={[
+					{ label: "ホーム", href: "/" },
+					{ label: formConfig.pageTitle },
+				]}
+			/>
+
+			<header class="contact-page__header">
+				<h1 class="contact-page__title">{formConfig.pageTitle}</h1>
+				{
+					step === "input" && (
+						<p class="contact-page__lead">{formConfig.leadText}</p>
+					)
+				}
+				{
+					step === "confirm" && (
+						<p class="contact-page__lead">
+							以下の内容で送信します。内容をご確認のうえ「この内容で送信する」ボタンを押してください。
+						</p>
+					)
+				}
+			</header>
+
+			<ol class="contact-steps" aria-label="送信手順">
+				<li class:list={["contact-steps__item", { "is-active": step === "input", "is-done": step !== "input" }]}>
+					<span class="contact-steps__num">1</span>
+					<span>入力</span>
+				</li>
+				<li class:list={["contact-steps__item", { "is-active": step === "confirm", "is-done": step === "done" }]}>
+					<span class="contact-steps__num">2</span>
+					<span>内容確認</span>
+				</li>
+				<li class:list={["contact-steps__item", { "is-active": step === "done" }]}>
+					<span class="contact-steps__num">3</span>
+					<span>送信完了</span>
+				</li>
+			</ol>
+
+			{
+				errors.form && (
+					<div class="contact-alert contact-alert--error" role="alert">
+						{errors.form}
+					</div>
+				)
+			}
+
+			{
+				step === "done" ? (
+					<div class="contact-card contact-done">
+						<div class="contact-done__icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+								<circle cx="12" cy="12" r="10" />
+								<path d="m9 12 2 2 4-4" />
+							</svg>
+						</div>
+						<h2 class="contact-done__title">{formConfig.doneTitle}</h2>
+						<p class="contact-done__body">{formConfig.doneMessage}</p>
+						<div class="contact-done__actions">
+							<a href="/" class="btn">トップページへ戻る</a>
+							<a href="/posts" class="btn btn--ghost">記事一覧を見る</a>
+						</div>
+					</div>
+				) : step === "confirm" ? (
+					<form method="post" action={formConfig.formPath} class="contact-card contact-confirm">
+						{formConfig.fields.map((field) => (
+							<>
+								{field.type === "address" ? (
+									<>
+										<input
+											type="hidden"
+											name={`${field.id}_zip`}
+											value={submission.addressParts[field.id]?.zip ?? ""}
+										/>
+										<input
+											type="hidden"
+											name={`${field.id}_pref_city`}
+											value={submission.addressParts[field.id]?.prefCity ?? ""}
+										/>
+										<input
+											type="hidden"
+											name={`${field.id}_street`}
+											value={submission.addressParts[field.id]?.street ?? ""}
+										/>
+									</>
+								) : field.type === "name_split" || field.type === "kana_split" ? (
+									<>
+										<input
+											type="hidden"
+											name={`${field.id}_last`}
+											value={submission.nameParts[field.id]?.last ?? ""}
+										/>
+										<input
+											type="hidden"
+											name={`${field.id}_first`}
+											value={submission.nameParts[field.id]?.first ?? ""}
+										/>
+									</>
+								) : (
+									<input type="hidden" name={field.id} value={submission.values[field.id] ?? ""} />
+								)}
+								{field.type === "email" && field.confirmEmail && (
+									<input
+										type="hidden"
+										name={`${field.id}_confirm`}
+										value={submission.confirmValues[field.id] ?? ""}
+									/>
+								)}
+							</>
+						))}
+						<input type="hidden" name="privacyAgreed" value={submission.privacyAgreed ? "1" : ""} />
+						<input type="hidden" name="website" value={submission.website ?? ""} />
+
+						<dl class="contact-confirm__list">
+							{formConfig.fields.map((field) => (
+								<div class="contact-confirm__row">
+									<dt>{field.label}</dt>
+									<dd class={field.type === "textarea" ? "contact-confirm__message" : undefined}>
+										{submission.values[field.id] || "（未入力）"}
+									</dd>
+								</div>
+							))}
+						</dl>
+
+						{
+							turnstileSiteKey && (
+								<div class="contact-turnstile">
+									<div class="cf-turnstile" data-sitekey={turnstileSiteKey} data-theme="auto" />
+								</div>
+							)
+						}
+
+						<div class="contact-actions">
+							<button type="submit" name="action" value="back" class="btn btn--ghost">
+								修正する
+							</button>
+							<button type="submit" name="action" value="submit" class="btn">
+								{formConfig.confirmButtonText}
+							</button>
+						</div>
+					</form>
+				) : (
+					<form method="post" action={formConfig.formPath} class="contact-card contact-form" novalidate data-contact-form>
+						<input type="hidden" name="action" value="confirm" />
+
+						<div class="contact-hp" aria-hidden="true">
+							<label for="contact-website">Website</label>
+							<input id="contact-website" type="text" name="website" tabindex="-1" autocomplete="off" value={submission.website ?? ""} />
+						</div>
+
+						{formConfig.fields.map((field) => {
+							const fieldId = `contact-${field.id}`;
+							const errId = `err-${field.id}`;
+							const val = submission.values[field.id] ?? "";
+							const errMsg = errors[field.id];
+							const maxLen = field.maxLength ?? (field.type === "textarea" ? 800 : 200);
+							const counterId = `${fieldId}-counter`;
+							const describedBy =
+								field.type === "textarea"
+									? errMsg
+										? `${errId} ${counterId}`
+										: counterId
+									: errMsg
+										? errId
+										: undefined;
+
+							const confirmKey = `${field.id}_confirm`;
+							const confirmId = `contact-${confirmKey}`;
+							const confirmErrId = `err-${confirmKey}`;
+							const confirmVal = submission.confirmValues[field.id] ?? "";
+							const confirmErrMsg = errors[confirmKey];
+
+							if (field.type === "name_split" || field.type === "kana_split") {
+								const parts = submission.nameParts[field.id] ?? { last: "", first: "" };
+								const isKana = field.type === "kana_split";
+								const lastKey = `${field.id}_last`;
+								const firstKey = `${field.id}_first`;
+								const lastLabel = isKana ? "セイ" : "姓";
+								const firstLabel = isKana ? "メイ" : "名";
+								const lastPh = isKana ? "例：ヤマダ" : "例：山田";
+								const firstPh = isKana ? "例：タロウ" : "例：太郎";
+								const lastErr = errors[lastKey];
+								const firstErr = errors[firstKey];
+								const partMax = Math.min(64, field.maxLength ?? 32);
+
+								return (
+									<fieldset class="contact-field contact-split-name">
+										<legend class="contact-label">
+											{field.label}{" "}
+											{field.required && <span class="contact-badge">必須</span>}
+										</legend>
+										<div class="contact-split-name__grid">
+											<div class="contact-split-name__col">
+												<label for={`contact-${lastKey}`} class="contact-address__sublabel">
+													{lastLabel}
+												</label>
+												<input
+													id={`contact-${lastKey}`}
+													name={lastKey}
+													type="text"
+													maxlength={partMax}
+													autocomplete={isKana ? undefined : "family-name"}
+													placeholder={lastPh}
+													value={parts.last}
+													required={field.required}
+													data-field-label={lastLabel}
+													data-field-type="text"
+													data-max-length={partMax}
+													class:list={["contact-input", { "is-invalid": Boolean(lastErr) }]}
+													aria-invalid={lastErr ? "true" : undefined}
+													aria-describedby={lastErr ? `err-${lastKey}` : undefined}
+												/>
+												<p id={`err-${lastKey}`} class="contact-error" data-error-for={lastKey} hidden={!lastErr}>
+													{lastErr ?? ""}
+												</p>
+											</div>
+											<div class="contact-split-name__col">
+												<label for={`contact-${firstKey}`} class="contact-address__sublabel">
+													{firstLabel}
+												</label>
+												<input
+													id={`contact-${firstKey}`}
+													name={firstKey}
+													type="text"
+													maxlength={partMax}
+													autocomplete={isKana ? undefined : "given-name"}
+													placeholder={firstPh}
+													value={parts.first}
+													required={field.required}
+													data-field-label={firstLabel}
+													data-field-type="text"
+													data-max-length={partMax}
+													class:list={["contact-input", { "is-invalid": Boolean(firstErr) }]}
+													aria-invalid={firstErr ? "true" : undefined}
+													aria-describedby={firstErr ? `err-${firstKey}` : undefined}
+												/>
+												<p id={`err-${firstKey}`} class="contact-error" data-error-for={firstKey} hidden={!firstErr}>
+													{firstErr ?? ""}
+												</p>
+											</div>
+										</div>
+									</fieldset>
+								);
+							}
+
+							if (field.type === "address") {
+								const addr = submission.addressParts[field.id] ?? {
+									zip: "",
+									prefCity: "",
+									street: "",
+								};
+								const zipKey = `${field.id}_zip`;
+								const prefKey = `${field.id}_pref_city`;
+								const streetKey = `${field.id}_street`;
+								const zipErr = errors[zipKey];
+								const prefErr = errors[prefKey];
+								const streetErr = errors[streetKey];
+
+								return (
+									<fieldset class="contact-field contact-address">
+										<legend class="contact-label">
+											{field.label}{" "}
+											{field.required && <span class="contact-badge">必須</span>}
+										</legend>
+
+										<div class="contact-address__row">
+											<label for={`contact-${zipKey}`} class="contact-address__sublabel">
+												郵便番号
+											</label>
+											<div class="contact-address__zip-wrap">
+												<input
+													id={`contact-${zipKey}`}
+													name={zipKey}
+													type="text"
+													inputmode="numeric"
+													maxlength="8"
+													autocomplete="postal-code"
+													placeholder="例：100-0001"
+													value={addr.zip}
+													required={field.required}
+													data-field-label="郵便番号"
+													data-field-type="zip"
+													data-max-length="8"
+													class:list={["contact-input", "contact-address__zip-input", { "is-invalid": Boolean(zipErr) }]}
+													aria-invalid={zipErr ? "true" : undefined}
+													aria-describedby={zipErr ? `err-${zipKey}` : undefined}
+												/>
+												<button
+													type="button"
+													class="btn btn--ghost contact-zip-btn"
+													data-zip-lookup={field.id}
+												>
+													住所を自動入力
+												</button>
+											</div>
+											<p id={`err-${zipKey}`} class="contact-error" data-error-for={zipKey} hidden={!zipErr}>
+												{zipErr ?? ""}
+											</p>
+										</div>
+
+										<div class="contact-address__row">
+											<label for={`contact-${prefKey}`} class="contact-address__sublabel">
+												都道府県・市区町村
+											</label>
+											<input
+												id={`contact-${prefKey}`}
+												name={prefKey}
+												type="text"
+												maxlength="120"
+												placeholder="例：東京都千代田区千代田"
+												value={addr.prefCity}
+												required={field.required}
+												data-field-label="都道府県・市区町村"
+												data-field-type="text"
+												data-max-length="120"
+												class:list={["contact-input", { "is-invalid": Boolean(prefErr) }]}
+												aria-invalid={prefErr ? "true" : undefined}
+												aria-describedby={prefErr ? `err-${prefKey}` : undefined}
+											/>
+											<p id={`err-${prefKey}`} class="contact-error" data-error-for={prefKey} hidden={!prefErr}>
+												{prefErr ?? ""}
+											</p>
+										</div>
+
+										<div class="contact-address__row">
+											<label for={`contact-${streetKey}`} class="contact-address__sublabel">
+												番地・マンション名など
+											</label>
+											<input
+												id={`contact-${streetKey}`}
+												name={streetKey}
+												type="text"
+												maxlength="160"
+												autocomplete="address-line2"
+												placeholder="例：1-1 〇〇マンション101"
+												value={addr.street}
+												required={field.required}
+												data-field-label="番地・マンション名など"
+												data-field-type="text"
+												data-max-length="160"
+												class:list={["contact-input", { "is-invalid": Boolean(streetErr) }]}
+												aria-invalid={streetErr ? "true" : undefined}
+												aria-describedby={streetErr ? `err-${streetKey}` : undefined}
+											/>
+											<p id={`err-${streetKey}`} class="contact-error" data-error-for={streetKey} hidden={!streetErr}>
+												{streetErr ?? ""}
+											</p>
+										</div>
+									</fieldset>
+								);
+							}
+
+							return (
+								<>
+									<div class="contact-field">
+										{field.type === "radio" ? (
+											<>
+												<span id={`${fieldId}-label`} class="contact-label">
+													{field.label}{" "}
+													{field.required && <span class="contact-badge">必須</span>}
+												</span>
+												<div
+													class:list={["contact-radio-group", { "is-invalid": Boolean(errMsg) }]}
+													role="radiogroup"
+													aria-labelledby={`${fieldId}-label`}
+													aria-invalid={errMsg ? "true" : undefined}
+													aria-describedby={describedBy}
+													data-radio-group={field.id}
+													data-field-label={field.label}
+													data-required={field.required ? "true" : "false"}
+												>
+													{(field.options ?? []).map((opt, optIdx) => (
+														<label class="contact-radio" for={`${fieldId}-${optIdx}`}>
+															<input
+																id={`${fieldId}-${optIdx}`}
+																type="radio"
+																name={field.id}
+																value={opt}
+																checked={val === opt}
+																required={field.required}
+																data-field-label={field.label}
+																data-field-type="radio"
+															/>
+															<span>{opt}</span>
+														</label>
+													))}
+												</div>
+											</>
+										) : (
+											<label for={fieldId} class="contact-label">
+												{field.label}{" "}
+												{field.required && <span class="contact-badge">必須</span>}
+											</label>
+										)}
+
+										{field.type === "select" ? (
+											<select
+												id={fieldId}
+												name={field.id}
+												required={field.required}
+												data-field-label={field.label}
+												data-field-type={field.type}
+												class:list={["contact-input", "contact-select", { "is-invalid": Boolean(errMsg) }]}
+												aria-invalid={errMsg ? "true" : undefined}
+												aria-describedby={describedBy}
+											>
+												<option value="" disabled={field.required} selected={!val}>
+													選択してください
+												</option>
+												{(field.options ?? []).map((opt) => (
+													<option value={opt} selected={val === opt}>
+														{opt}
+													</option>
+												))}
+											</select>
+										) : field.type === "textarea" ? (
+											<>
+												<textarea
+													id={fieldId}
+													name={field.id}
+													rows="7"
+													required={field.required}
+													maxlength={maxLen}
+													placeholder={field.placeholder}
+													data-field-label={field.label}
+													data-field-type={field.type}
+													data-max-length={maxLen}
+													class:list={["contact-input", "contact-textarea", { "is-invalid": Boolean(errMsg) }]}
+													aria-invalid={errMsg ? "true" : undefined}
+													aria-describedby={describedBy}
+												>{val}</textarea>
+												<div class="contact-field__foot">
+													<p id={errId} class="contact-error" data-error-for={field.id} hidden={!errMsg}>
+														{errMsg ?? ""}
+													</p>
+													<p
+														id={counterId}
+														class="contact-counter"
+														data-counter-for={field.id}
+														data-max-length={maxLen}
+														aria-live="polite"
+													>
+														<span data-counter-value={field.id}>{val.length}</span> / {maxLen}文字
+													</p>
+												</div>
+											</>
+										) : field.type !== "radio" ? (
+											<input
+												id={fieldId}
+												name={field.id}
+												type={field.type}
+												required={field.required}
+												maxlength={maxLen}
+												placeholder={field.placeholder}
+												value={val}
+												data-field-label={field.label}
+												data-field-type={field.type}
+												data-max-length={maxLen}
+												class:list={["contact-input", { "is-invalid": Boolean(errMsg) }]}
+												aria-invalid={errMsg ? "true" : undefined}
+												aria-describedby={describedBy}
+											/>
+										) : null}
+
+										{field.type !== "textarea" && (
+											<p id={errId} class="contact-error" data-error-for={field.id} hidden={!errMsg}>
+												{errMsg ?? ""}
+											</p>
+										)}
+									</div>
+
+									{field.type === "email" && field.confirmEmail && (
+										<div class="contact-field">
+											<label for={confirmId} class="contact-label">
+												{field.label}（確認用）{" "}
+												{field.required && <span class="contact-badge">必須</span>}
+											</label>
+											<input
+												id={confirmId}
+												name={confirmKey}
+												type="email"
+												required={field.required}
+												maxlength={maxLen}
+												autocomplete="off"
+												placeholder="確認のためもう一度ご入力ください"
+												value={confirmVal}
+												data-field-label={field.label}
+												data-field-type="email-confirm"
+												data-confirm-for={field.id}
+												data-max-length={maxLen}
+												class:list={["contact-input", { "is-invalid": Boolean(confirmErrMsg) }]}
+												aria-invalid={confirmErrMsg ? "true" : undefined}
+												aria-describedby={confirmErrMsg ? confirmErrId : undefined}
+											/>
+											<p id={confirmErrId} class="contact-error" data-error-for={confirmKey} hidden={!confirmErrMsg}>
+												{confirmErrMsg ?? ""}
+											</p>
+										</div>
+									)}
+								</>
+							);
+						})}
+
+						{formConfig.requirePrivacyConsent && (
+							<div class="contact-field contact-consent">
+								<label class="contact-consent__label" for="contact-privacy">
+									<input
+										id="contact-privacy"
+										type="checkbox"
+										name="privacyAgreed"
+										value="1"
+										checked={Boolean(submission.privacyAgreed)}
+										required
+										data-field-label="プライバシーポリシー"
+										class:list={["contact-checkbox", { "is-invalid": Boolean(errors.privacyAgreed) }]}
+										aria-invalid={errors.privacyAgreed ? "true" : undefined}
+										aria-describedby={errors.privacyAgreed ? "err-privacyAgreed" : undefined}
+									/>
+									<span>
+										<a href={formConfig.privacyUrl} target="_blank" rel="noopener noreferrer">
+											プライバシーポリシー
+										</a>
+										に同意する
+										<span class="contact-badge">必須</span>
+									</span>
+								</label>
+								<p id="err-privacyAgreed" class="contact-error" data-error-for="privacyAgreed" hidden={!errors.privacyAgreed}>
+									{errors.privacyAgreed ?? ""}
+								</p>
+							</div>
+						)}
+
+						<div class="contact-actions contact-actions--end">
+							<button type="submit" class="btn">
+								{formConfig.submitButtonText}
+							</button>
+						</div>
+					</form>
+				)
+			}
+		</div>
+	</section>
+	{
+		step === "confirm" && turnstileSiteKey && (
+			<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer is:inline></script>
+		)
+	}
+</Base>
+
+<script>
+	function initContactForm() {
+		const form = document.querySelector<HTMLFormElement>("[data-contact-form]");
+		if (!form || form.dataset.bound === "true") return;
+		form.dataset.bound = "true";
+
+		const emailRe = /^[^\s@<>(),;:"[\]\\]+@[^\s@<>(),;:"[\]\\]+\.[^\s@<>(),;:"[\]\\]+$/;
+		const urlRe = /^https?:\/\/[^\s/$.?#].[^\s]*$/i;
+		const zipRe = /^\d{3}-?\d{4}$/;
+
+		function setFieldError(name: string, message: string) {
+			const field = form?.querySelector(
+				`[name="${name}"]`,
+			) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null | undefined;
+			const errEl = form?.querySelector<HTMLElement>(`[data-error-for="${name}"]`);
+			if (!field || !errEl) return;
+
+			if (message) {
+				field.classList.add("is-invalid");
+				field.setAttribute("aria-invalid", "true");
+				field.setAttribute("aria-describedby", errEl.id);
+				errEl.textContent = message;
+				errEl.hidden = false;
+			} else {
+				field.classList.remove("is-invalid");
+				field.removeAttribute("aria-invalid");
+				field.removeAttribute("aria-describedby");
+				errEl.textContent = "";
+				errEl.hidden = true;
+			}
+		}
+
+		function validateField(field: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement): boolean {
+			const name = field.name;
+			if (!name || name === "action" || name === "website") return true;
+
+			if (field instanceof HTMLInputElement && field.type === "radio") {
+				const group = form?.querySelector<HTMLElement>(`[data-radio-group="${name}"]`);
+				const errEl = form?.querySelector<HTMLElement>(`[data-error-for="${name}"]`);
+				const label = group?.dataset.fieldLabel || field.dataset.fieldLabel || name;
+				const isReq = group?.dataset.required === "true" || field.required;
+				const checked = form?.querySelector<HTMLInputElement>(`input[type="radio"][name="${name}"]:checked`);
+				if (isReq && !checked) {
+					group?.classList.add("is-invalid");
+					if (errEl) {
+						errEl.textContent = `${label}を選択してください。`;
+						errEl.hidden = false;
+					}
+					return false;
+				}
+				group?.classList.remove("is-invalid");
+				if (errEl) {
+					errEl.textContent = "";
+					errEl.hidden = true;
+				}
+				return true;
+			}
+
+			if (field instanceof HTMLInputElement && field.type === "checkbox" && name === "privacyAgreed") {
+				if (field.required && !field.checked) {
+					setFieldError(name, "プライバシーポリシーへの同意が必要です。");
+					return false;
+				}
+				setFieldError(name, "");
+				return true;
+			}
+
+			const val = field.value.trim();
+			const label = field.dataset.fieldLabel || name;
+			const fieldType = field.dataset.fieldType || field.tagName.toLowerCase();
+			const maxLen = Number(field.dataset.maxLength || "0");
+
+			if (fieldType === "email-confirm") {
+				const sourceName = field.dataset.confirmFor || "";
+				const sourceField = form?.querySelector<HTMLInputElement>(`[name="${sourceName}"]`);
+				const sourceVal = sourceField?.value.trim() || "";
+				if ((field.required || sourceVal) && !val) {
+					setFieldError(name, `確認用の${label}を入力してください。`);
+					return false;
+				}
+				if (val !== sourceVal) {
+					setFieldError(name, `${label}と確認用メールアドレスが一致しません。`);
+					return false;
+				}
+				setFieldError(name, "");
+				return true;
+			}
+
+			if (field.required && !val) {
+				setFieldError(name, `${label}を入力${fieldType === "select" ? "または選択" : ""}してください。`);
+				return false;
+			}
+			if (val) {
+				if (maxLen > 0 && val.length > maxLen) {
+					setFieldError(name, `${label}は${maxLen}文字以内で入力してください。`);
+					return false;
+				}
+				if (fieldType === "email" && !emailRe.test(val)) {
+					setFieldError(name, `有効な${label}を入力してください。`);
+					return false;
+				}
+				if (fieldType === "url" && !urlRe.test(val)) {
+					setFieldError(name, "有効なURL（http:// または https://）を入力してください。");
+					return false;
+				}
+				if (fieldType === "zip" && !zipRe.test(val)) {
+					setFieldError(name, "郵便番号は7桁の数字（例：100-0001）で入力してください。");
+					return false;
+				}
+			}
+
+			setFieldError(name, "");
+			if (fieldType === "email") {
+				const confirmField = form?.querySelector<HTMLInputElement>(`[data-confirm-for="${name}"]`);
+				if (confirmField && confirmField.value.trim()) {
+					validateField(confirmField);
+				}
+			}
+			return true;
+		}
+
+		form.querySelectorAll<HTMLElement>("[data-counter-for]").forEach((counterEl) => {
+			const targetName = counterEl.dataset.counterFor;
+			if (!targetName) return;
+			const textarea = form.querySelector<HTMLTextAreaElement>(`[name="${targetName}"]`);
+			const countSpan = counterEl.querySelector<HTMLElement>(`[data-counter-value="${targetName}"]`);
+			const maxLen = Number(counterEl.dataset.maxLength || "800");
+			const update = () => {
+				if (!textarea || !countSpan) return;
+				const len = textarea.value.length;
+				countSpan.textContent = String(len);
+				counterEl.dataset.limitReached = len >= maxLen ? "true" : "false";
+			};
+			update();
+			textarea?.addEventListener("input", update);
+		});
+
+		async function lookupZip(fieldId: string, focusStreet = true) {
+			const zipInput = form?.querySelector<HTMLInputElement>(`[name="${fieldId}_zip"]`);
+			const prefInput = form?.querySelector<HTMLInputElement>(`[name="${fieldId}_pref_city"]`);
+			const streetInput = form?.querySelector<HTMLInputElement>(`[name="${fieldId}_street"]`);
+			const btn = form?.querySelector<HTMLButtonElement>(`[data-zip-lookup="${fieldId}"]`);
+			if (!zipInput || !prefInput) return;
+
+			const digits = zipInput.value.replace(/\D/g, "");
+			if (digits.length !== 7) {
+				if (focusStreet) {
+					setFieldError(`${fieldId}_zip`, "7桁の郵便番号を入力してください（例：100-0001）。");
+					zipInput.focus();
+				}
+				return;
+			}
+
+			const origText = btn?.textContent || "住所を自動入力";
+			if (btn) {
+				btn.disabled = true;
+				btn.textContent = "検索中...";
+			}
+			setFieldError(`${fieldId}_zip`, "");
+			try {
+				const res = await fetch(`/api/zipcode?zipcode=${encodeURIComponent(digits)}`);
+				const data = (await res.json().catch(() => ({}))) as {
+					ok?: boolean;
+					zipcode?: string;
+					prefCity?: string;
+					error?: string;
+				};
+				if (!res.ok || !data.ok || !data.prefCity) {
+					if (focusStreet) {
+						setFieldError(
+							`${fieldId}_zip`,
+							data.error || "該当する住所が見つかりませんでした。",
+						);
+					}
+					return;
+				}
+				zipInput.value = data.zipcode || `${digits.slice(0, 3)}-${digits.slice(3)}`;
+				prefInput.value = data.prefCity;
+				setFieldError(`${fieldId}_pref_city`, "");
+				if (focusStreet) streetInput?.focus();
+			} catch {
+				if (focusStreet) {
+					setFieldError(`${fieldId}_zip`, "住所の取得に失敗しました。手入力してください。");
+				}
+			} finally {
+				if (btn) {
+					btn.disabled = false;
+					btn.textContent = origText;
+				}
+			}
+		}
+
+		form.querySelectorAll<HTMLButtonElement>("[data-zip-lookup]").forEach((btn) => {
+			const fieldId = btn.dataset.zipLookup;
+			if (!fieldId) return;
+			btn.addEventListener("click", () => lookupZip(fieldId, true));
+		});
+
+		const fields = Array.from(
+			form.querySelectorAll(
+				"input:not([type=hidden]):not([name=website]), select, textarea",
+			),
+		) as Array<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>;
+
+		for (const field of fields) {
+			field.addEventListener("blur", () => validateField(field));
+			field.addEventListener("input", () => {
+				if (field.classList.contains("is-invalid")) {
+					validateField(field);
+				}
+			});
+			field.addEventListener("change", () => validateField(field));
+		}
+
+		form.addEventListener("submit", (e) => {
+			let firstInvalid: HTMLElement | null = null;
+			let valid = true;
+
+			for (const field of fields) {
+				if (!validateField(field)) {
+					valid = false;
+					if (!firstInvalid) {
+						firstInvalid = field as unknown as HTMLElement;
+					}
+				}
+			}
+
+			if (!valid) {
+				e.preventDefault();
+				firstInvalid?.focus();
+			}
+		});
+	}
+
+	initContactForm();
+	document.addEventListener("astro:page-load", initContactForm);
+</script>
+
+<style>
+	.contact-page {
+		padding-block: clamp(2.5rem, 1.5rem + 3vw, 4.5rem);
+	}
+
+	.contact-page__inner {
+		max-width: var(--content-width);
+		margin-inline: auto;
+	}
+
+	.contact-page__header {
+		margin-block-end: var(--spacing-6);
+	}
+
+	.contact-page__title {
+		font-size: var(--font-size-display);
+		line-height: var(--leading-tight);
+		margin: 0;
+	}
+
+	.contact-page__lead {
+		margin-block-start: var(--spacing-3);
+		color: var(--color-text-secondary);
+		line-height: var(--leading-normal);
+	}
+
+	.contact-steps {
+		display: flex;
+		align-items: center;
+		gap: var(--spacing-4);
+		list-style: none;
+		padding: 0;
+		margin: 0 0 var(--spacing-8);
+		font-size: var(--font-size-xs);
+		color: var(--color-muted);
+	}
+
+	.contact-steps__item {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		font-weight: 600;
+	}
+
+	.contact-steps__num {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 22px;
+		height: 22px;
+		border-radius: 999px;
+		border: 1px solid var(--color-border-strong);
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+	}
+
+	.contact-steps__item.is-active {
+		color: var(--color-brand);
+	}
+
+	.contact-steps__item.is-active .contact-steps__num {
+		background: var(--color-brand);
+		border-color: var(--color-brand);
+		color: var(--color-on-brand);
+	}
+
+	.contact-steps__item.is-done {
+		color: var(--color-text-secondary);
+	}
+
+	.contact-card {
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-xl);
+		padding: clamp(1.25rem, 1rem + 1.5vw, 2rem);
+		box-shadow: var(--shadow-sm);
+	}
+
+	.contact-alert--error {
+		margin-block-end: var(--spacing-5);
+		padding: 0.85rem 1rem;
+		border-radius: var(--radius-lg);
+		border: 1px solid light-dark(#fca5a5, #7f1d1d);
+		background: light-dark(#fef2f2, #2a1215);
+		color: light-dark(#b91c1c, #fca5a5);
+		font-size: var(--font-size-sm);
+	}
+
+	.contact-hp {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	.contact-form {
+		display: flex;
+		flex-direction: column;
+		gap: var(--spacing-5);
+	}
+
+	.contact-field {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	.contact-label {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		font-size: var(--font-size-sm);
+		font-weight: 600;
+		color: var(--color-text);
+	}
+
+	.contact-badge {
+		font-size: 0.7rem;
+		font-weight: 600;
+		padding: 1px 6px;
+		border-radius: var(--radius-sm);
+		background: color-mix(in srgb, var(--color-brand) 10%, var(--color-fill));
+		color: var(--color-brand);
+	}
+
+	.contact-input {
+		width: 100%;
+		padding: 0.65rem 0.85rem;
+		border: 1px solid var(--color-border-strong);
+		border-radius: var(--radius);
+		background: var(--color-bg);
+		color: var(--color-text);
+		font-family: inherit;
+		font-size: var(--font-size-base);
+		line-height: 1.5;
+		transition:
+			border-color var(--transition-fast),
+			box-shadow var(--transition-fast);
+	}
+
+	.contact-input:focus {
+		outline: none;
+		border-color: var(--color-brand);
+		box-shadow: 0 0 0 3px var(--color-brand-ring);
+	}
+
+	.contact-input.is-invalid {
+		border-color: light-dark(#dc2626, #f87171);
+	}
+
+	.contact-textarea {
+		resize: vertical;
+		min-height: 10rem;
+	}
+
+	.contact-error {
+		margin: 0;
+		font-size: var(--font-size-xs);
+		color: light-dark(#dc2626, #f87171);
+	}
+
+	.contact-error[hidden] {
+		display: none;
+	}
+
+	.contact-field__foot {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: var(--spacing-3);
+	}
+
+	.contact-counter {
+		margin: 0;
+		margin-inline-start: auto;
+		font-family: var(--font-mono);
+		font-size: var(--font-size-xs);
+		color: var(--color-muted);
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+
+	.contact-counter[data-limit-reached="true"] {
+		color: light-dark(#b45309, #fbbf24);
+		font-weight: 600;
+	}
+
+	.contact-confirm__list {
+		margin: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--spacing-4);
+	}
+
+	.contact-confirm__row {
+		padding-block-end: var(--spacing-4);
+		border-block-end: 1px solid var(--color-border);
+	}
+
+	.contact-confirm__row:last-child {
+		padding-block-end: 0;
+		border-block-end: 0;
+	}
+
+	.contact-confirm__row dt {
+		font-size: var(--font-size-xs);
+		font-weight: 600;
+		color: var(--color-muted);
+		margin-block-end: 4px;
+	}
+
+	.contact-confirm__row dd {
+		margin: 0;
+		font-size: var(--font-size-base);
+		color: var(--color-text);
+		overflow-wrap: anywhere;
+	}
+
+	.contact-confirm__message {
+		white-space: pre-wrap;
+		line-height: var(--leading-normal);
+	}
+
+	.contact-actions {
+		margin-block-start: var(--spacing-6);
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: var(--spacing-3);
+	}
+
+	.contact-turnstile {
+		margin-block-start: var(--spacing-6);
+		display: flex;
+		justify-content: center;
+		min-height: 65px;
+	}
+
+	.contact-consent__label {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--spacing-2);
+		font-size: var(--font-size-sm);
+		color: var(--color-text);
+		cursor: pointer;
+	}
+
+	.contact-consent__label a {
+		color: var(--color-brand);
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+
+	.contact-checkbox {
+		width: 18px;
+		height: 18px;
+		accent-color: var(--color-brand);
+		cursor: pointer;
+		flex-shrink: 0;
+	}
+
+	.contact-actions--end {
+		justify-content: flex-end;
+	}
+
+	.contact-done {
+		text-align: start;
+		padding-block: clamp(1.5rem, 1.25rem + 1.5vw, 2.5rem);
+	}
+
+	.contact-done__icon {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 48px;
+		height: 48px;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--color-brand) 10%, var(--color-surface));
+		color: var(--color-brand);
+		margin-block-end: var(--spacing-4);
+	}
+
+	.contact-done__title {
+		font-size: var(--font-size-2xl);
+		margin: 0 0 var(--spacing-3);
+	}
+
+	.contact-done__body {
+		margin: 0 0 var(--spacing-6);
+		color: var(--color-text-secondary);
+		line-height: var(--leading-normal);
+	}
+
+	.contact-done__actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-start;
+		gap: var(--spacing-3);
+	}
+
+	.contact-radio-group {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--spacing-3);
+		padding: var(--spacing-2) 0;
+	}
+
+	.contact-radio {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.45rem;
+		font-size: var(--font-size-base);
+		cursor: pointer;
+	}
+
+	.contact-radio input[type="radio"] {
+		accent-color: var(--color-brand);
+		width: 1rem;
+		height: 1rem;
+		margin: 0;
+		cursor: pointer;
+	}
+
+	.contact-address {
+		border: 0;
+		padding: 0;
+		margin: 0 0 var(--spacing-5);
+		display: grid;
+		gap: var(--spacing-3);
+	}
+
+	.contact-address__row {
+		display: grid;
+		gap: 0.35rem;
+	}
+
+	.contact-address__sublabel {
+		font-size: var(--font-size-xs);
+		font-weight: 600;
+		color: var(--color-text-secondary);
+	}
+
+	.contact-address__zip-wrap {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--spacing-2);
+	}
+
+	.contact-address__zip-input {
+		width: 11rem;
+		max-width: 100%;
+	}
+
+	.contact-zip-btn {
+		white-space: nowrap;
+	}
+
+	.contact-split-name {
+		border: 0;
+		padding: 0;
+		margin: 0 0 var(--spacing-5);
+	}
+
+	.contact-split-name__grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--spacing-3);
+	}
+
+	.contact-split-name__col {
+		display: grid;
+		gap: 0.35rem;
+		align-content: start;
+	}
+
+	@media (max-width: 520px) {
+		.contact-split-name__grid {
+			grid-template-columns: 1fr;
+		}
+	}
+</style>

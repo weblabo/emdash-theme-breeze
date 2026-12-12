@@ -1,0 +1,213 @@
+---
+import { Image as AstroImage } from "astro:assets";
+import type { InferCollectionData } from "emdash";
+import { Image } from "emdash/ui";
+import defaultEyecatch from "../assets/default-eyecatch.webp";
+
+interface NavPost {
+	slug: string;
+	title: string;
+	image?: InferCollectionData<"posts">["featured_image"];
+	category?: string;
+}
+
+interface Props {
+	prev?: NavPost | null;
+	next?: NavPost | null;
+}
+
+const { prev = null, next = null } = Astro.props;
+---
+
+{
+	(prev || next) && (
+		<nav class="post-nav" aria-label="前後の記事">
+			{prev ? (
+				<a href={`/posts/${prev.slug}`} class="post-nav__link post-nav__link--prev">
+					<div class="post-nav__thumb" aria-hidden="true">
+						{prev.image ? (
+							<Image image={prev.image} sizes="112px" />
+						) : (
+							<AstroImage src={defaultEyecatch} alt="" width={224} height={126} />
+						)}
+					</div>
+					<div class="post-nav__body">
+						<span class="post-nav__eyebrow">
+							<svg
+								viewBox="0 0 24 24"
+								width="14"
+								height="14"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M19 12H5" />
+								<path d="m12 19-7-7 7-7" />
+							</svg>
+							前の記事
+						</span>
+						{prev.category && <span class="post-nav__cat">{prev.category}</span>}
+						<span class="post-nav__title">{prev.title}</span>
+					</div>
+				</a>
+			) : (
+				<div class="post-nav__spacer" aria-hidden="true" />
+			)}
+
+			{next ? (
+				<a href={`/posts/${next.slug}`} class="post-nav__link post-nav__link--next">
+					<div class="post-nav__body">
+						<span class="post-nav__eyebrow">
+							次の記事
+							<svg
+								viewBox="0 0 24 24"
+								width="14"
+								height="14"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M5 12h14" />
+								<path d="m12 5 7 7-7 7" />
+							</svg>
+						</span>
+						{next.category && <span class="post-nav__cat">{next.category}</span>}
+						<span class="post-nav__title">{next.title}</span>
+					</div>
+					<div class="post-nav__thumb" aria-hidden="true">
+						{next.image ? (
+							<Image image={next.image} sizes="112px" />
+						) : (
+							<AstroImage src={defaultEyecatch} alt="" width={224} height={126} />
+						)}
+					</div>
+				</a>
+			) : (
+				<div class="post-nav__spacer" aria-hidden="true" />
+			)}
+		</nav>
+	)
+}
+
+<style>
+	.post-nav {
+		margin-block-start: var(--spacing-8);
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--spacing-4);
+	}
+
+	.post-nav__link {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		padding: 14px 16px;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-lg);
+		background: var(--color-surface);
+		text-decoration: none;
+		transition:
+			border-color var(--transition-fast),
+			box-shadow var(--transition-fast);
+	}
+
+	.post-nav__link--next {
+		justify-content: flex-end;
+	}
+
+	.post-nav__link:hover {
+		border-color: var(--color-brand);
+		box-shadow: var(--shadow-sm);
+	}
+
+	.post-nav__thumb {
+		flex-shrink: 0;
+		width: 112px;
+		aspect-ratio: 16 / 9;
+		border-radius: var(--radius);
+		overflow: hidden;
+		background: var(--color-fill);
+		border: 1px solid var(--color-border);
+	}
+
+	.post-nav__thumb :global(img) {
+		display: block;
+		width: 100%;
+		height: 100% !important;
+		object-fit: cover;
+		transition: transform var(--transition-fast);
+	}
+
+	.post-nav__link:hover .post-nav__thumb :global(img) {
+		transform: scale(1.04);
+	}
+
+	.post-nav__body {
+		min-width: 0;
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 4px;
+	}
+
+	.post-nav__eyebrow {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		font-family: var(--font-mono);
+		font-size: var(--font-size-xs);
+		color: var(--color-muted);
+	}
+
+	.post-nav__cat {
+		display: inline-block;
+		padding: 1px 8px;
+		border-radius: var(--radius-full);
+		background: var(--color-brand);
+		color: var(--color-on-brand);
+		font-size: 0.6875rem;
+		font-weight: 600;
+		line-height: 1.5;
+	}
+
+	.post-nav__title {
+		font-size: var(--font-size-sm);
+		font-weight: 600;
+		color: var(--color-text);
+		line-height: var(--leading-snug);
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+
+	.post-nav__link:hover .post-nav__title {
+		color: var(--color-brand);
+	}
+
+	@media (max-width: 640px) {
+		.post-nav {
+			grid-template-columns: 1fr;
+		}
+
+		.post-nav__spacer {
+			display: none;
+		}
+
+		.post-nav__link--next {
+			flex-direction: row-reverse;
+			justify-content: flex-start;
+		}
+
+		.post-nav__thumb {
+			width: 96px;
+		}
+	}
+</style>
