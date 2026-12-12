@@ -2,6 +2,7 @@
 /**
  * Custom Portable Text Book Review Info block component (書評用・書籍情報カード).
  */
+import { getAmazonAssociateTag, resolveAmazonHref, safeHref } from "../utils/affiliate";
 export interface Props {
 	node: {
 		_type: "book";
@@ -29,15 +30,9 @@ const metaText = [author, publisher].filter(Boolean).join(" / ");
 const summary = node?.summary?.trim() || "";
 const cover = node?.cover?.trim() || "";
 
-function safeHref(raw: string | undefined): string | undefined {
-	const v = raw?.trim();
-	if (!v) return undefined;
-	if (/^https?:\/\//i.test(v) || v.startsWith("/")) return v;
-	return undefined;
-}
-
+const associateTag = await getAmazonAssociateTag();
 const links = [
-	{ label: "Amazonで見る", href: safeHref(node?.amazon_url) },
+	{ label: "Amazonで見る", href: resolveAmazonHref(node?.amazon_url, associateTag) },
 	{ label: "出版社・公式ページ", href: safeHref(node?.official_url) },
 ].filter((l): l is { label: string; href: string } => Boolean(l.href));
 ---
