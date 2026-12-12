@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/breeze-logo.png" alt="EmDash Theme Breeze" width="380" />
+</p>
+
 # EmDash Theme — Breeze (`emdash-theme-breeze`)
 
 An editorial blog theme (**Breeze**) for [EmDash](https://github.com/emdash-cms/emdash), built on Astro (`output: "server"`) and Cloudflare Workers (D1, R2, KV, AI Search, Turnstile).
@@ -34,11 +38,21 @@ npm run dev
 
 Open `http://localhost:4321/_emdash/admin` and complete the setup wizard.
 
+## Post-Install Configuration Checklist
+
+After installing Breeze, customize the following items for your site:
+
+- **Site Identity & Menus** (EmDash Admin): Set site title, tagline, `primary` / `footer` menus, and social links.
+- **Favicon & App Icons** (`public/`): Replace the default Breeze icons (`public/favicon.svg`, `public/favicon.png`, `public/apple-touch-icon.png`) with your own site icons.
+- **Site URL & Bindings** (`wrangler.jsonc`): Set `SITE_URL`, D1 `database_id`, KV `id`, and R2 `bucket_name`.
+- **Contact Form & Turnstile** (`wrangler.jsonc` & Secrets): Set `CONTACT_TO_EMAIL`, `EMAIL_SMTP_*`, `TURNSTILE_SITE_KEY`, and run `npx wrangler secret put EMAIL_SMTP_PASS` / `TURNSTILE_SECRET_KEY`.
+- **AI Search Chatbot** (`wrangler.jsonc`): Create an AI Search instance in Cloudflare Dashboard and set `AI_SEARCH_INSTANCE`.
+- **X Autopost** (Secrets & OAuth): Set `X_CLIENT_ID` / `X_CLIENT_SECRET` via `wrangler secret put` and authorize once at `/api/x-oauth/start`.
+- **Theme Styling & Plugins**: Override CSS variables in `src/styles/theme.css` (without editing `tokens.css`), and remove unused plugins in `astro.config.mjs`.
+
 ## Deploying to Cloudflare
 
 ```bash
 npx wrangler login
 npm run deploy
 ```
-
-Set sensitive credentials (such as `EMAIL_SMTP_PASS`, `TURNSTILE_SECRET_KEY`, `X_CLIENT_SECRET`) with `npx wrangler secret put <KEY>`.
