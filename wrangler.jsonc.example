@@ -24,6 +24,10 @@
 		"EMAIL_SMTP_PORT": "587",
 		"EMAIL_SMTP_USER": "noreply@example.com",
 		"CF_WEB_ANALYTICS_TOKEN": "<your-cf-web-analytics-token>",
+		"GA_MEASUREMENT_ID": "<your-ga-measurement-id>",
+		"CLARITY_PROJECT_ID": "<your-clarity-project-id>",
+		"ADSENSE_CLIENT_ID": "<your-adsense-client-id>",
+		"AMAZON_ASSOCIATE_TAG": "<your-amazon-associate-tag>",
 		"TURNSTILE_SITE_KEY": "<your-turnstile-site-key>",
 		"AI_SEARCH_INSTANCE": "<your-ai-search-instance-id>"
 	},

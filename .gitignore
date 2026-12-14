@@ -15,6 +15,7 @@ data.db-*
 .dev.vars.*
 .tmp
 wrangler.jsonc
+public/ads.txt
 .mcp.json
 security_best_practices_report.md
 THREAT-MODEL.md

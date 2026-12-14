@@ -30,6 +30,7 @@ export interface Props {
 						rowspan?: number;
 						textAlign?: string;
 						content?: unknown[];
+						markDefs?: unknown[];
 				  }
 			>;
 		}>;
@@ -100,7 +101,7 @@ const placedRows: NormalizedCell[][] = rawRows.map((row, rowIndex) => {
 							_key: cell._key ?? `cell-${rowIndex}-${start}`,
 							style: "normal",
 							children: contentArr,
-							markDefs: [],
+							markDefs: Array.isArray(cell.markDefs) ? cell.markDefs : [],
 						},
 					]
 				: undefined,
@@ -136,7 +137,10 @@ const minimumWidth = columnWidths
 ---
 
 <div class="emdash-table-wrapper">
-	<table class="emdash-table" style={`min-width: ${minimumWidth}px;`}>
+	<table
+		class="emdash-table"
+		style={`min-width: ${minimumWidth}px;${columnWidths ? " table-layout: fixed;" : ""}`}
+	>
 		{
 			columnWidths && (
 				<colgroup>

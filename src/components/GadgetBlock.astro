@@ -3,6 +3,7 @@
  * Custom Portable Text Gadget Review block component (ガジェット紹介カード).
  * Supports both compact product cards and detailed spec/pros-cons reviews.
  */
+import { getAmazonAssociateTag, resolveAmazonHref, safeHref } from "../utils/affiliate";
 export interface Props {
 	node: {
 		_type: "gadget";
@@ -49,13 +50,6 @@ function resolveImageSrc(raw: unknown): string {
 	return "";
 }
 
-function safeHref(raw: string | undefined): string | undefined {
-	const v = raw?.trim();
-	if (!v) return undefined;
-	if (/^https?:\/\//i.test(v) || v.startsWith("/")) return v;
-	return undefined;
-}
-
 function parseLines(raw: string | undefined): string[] {
 	if (!raw) return [];
 	return raw
@@ -85,8 +79,9 @@ const prosList = parseLines(node?.pros);
 const consList = parseLines(node?.cons);
 const hasDetails = specItems.length > 0 || prosList.length > 0 || consList.length > 0;
 
+const associateTag = await getAmazonAssociateTag();
 const links = [
-	{ label: "Amazonで見る", href: safeHref(node?.amazon_url), primary: true },
+	{ label: "Amazonで見る", href: resolveAmazonHref(node?.amazon_url, associateTag), primary: true },
 	{ label: "公式サイト", href: safeHref(node?.official_url), primary: false },
 ].filter((l): l is { label: string; href: string; primary: boolean } => Boolean(l.href));
 ---
