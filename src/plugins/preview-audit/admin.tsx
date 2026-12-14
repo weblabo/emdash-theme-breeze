@@ -114,3 +114,114 @@ return <section className="plugin-admin audit-batch plugin-workspace">
 	</section>;
 }
 export const pages = { "/check": BatchAudit };
+
+type PreviewColumnCellProps = {
+	collection: string;
+	item: {
+		id: string;
+		data?: Record<string, unknown>;
+	};
+};
+
+function PreviewCell({ collection, item }: PreviewColumnCellProps) {
+	const [loading, setLoading] = useState(false);
+	const [error, setError] = useState("");
+	const title = typeof item.data?.title === "string" && item.data.title.trim() ? item.data.title : item.id;
+
+	async function openPreview() {
+		if (loading) return;
+		setLoading(true);
+		setError("");
+		const previewWindow = window.open("", "_blank");
+		if (previewWindow) previewWindow.opener = null;
+		try {
+			const response = await fetch(
+				`/_emdash/api/content/${encodeURIComponent(collection)}/${encodeURIComponent(item.id)}/preview-url`,
+				{
+					method: "POST",
+					headers: {
+						"Content-Type": "application/json",
+						"X-EmDash-Request": "1",
+					},
+					body: JSON.stringify({}),
+				},
+			);
+			if (!response.ok) {
+				throw new Error(`HTTP ${response.status}`);
+			}
+			const body = (await response.json()) as { data?: { url?: string }; url?: string };
+			const url = body.data?.url ?? body.url;
+			if (!url) {
+				throw new Error("プレビューURLを取得できませんでした");
+			}
+			if (previewWindow && !previewWindow.closed) {
+				previewWindow.location.href = url;
+			} else {
+				window.open(url, "_blank", "noopener,noreferrer");
+			}
+		} catch (err) {
+			previewWindow?.close();
+			setError(err instanceof Error ? err.message : "取得失敗");
+		} finally {
+			setLoading(false);
+		}
+	}
+
+	return (
+		<span
+			style={{
+				display: "inline-flex",
+				alignItems: "center",
+				justifyContent: "center",
+				width: "3.75rem",
+				gap: "0.375rem",
+				whiteSpace: "nowrap",
+			}}
+		>
+			<button
+				type="button"
+				className="emdash-list-preview-btn"
+				onClick={openPreview}
+				disabled={loading}
+				title="プレビュー（新しいタブで開く）"
+				aria-label={`${title} をプレビュー（新しいタブで開く）`}
+			>
+				{loading ? (
+					<span aria-hidden="true" style={{ fontSize: "0.75rem", lineHeight: 1 }}>…</span>
+				) : (
+					<svg
+						aria-hidden="true"
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						strokeWidth="2"
+						strokeLinecap="round"
+						strokeLinejoin="round"
+					>
+						<path d="M15 3h6v6" />
+						<path d="M10 14 21 3" />
+						<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+					</svg>
+				)}
+			</button>
+			{error && (
+				<span role="alert" style={{ fontSize: "0.75rem", color: "var(--kumo-text-danger, #b91c1c)" }}>
+					{error}
+				</span>
+			)}
+		</span>
+	);
+}
+
+export const contentListColumns = [
+	{
+		id: "preview",
+		label: "プレビュー",
+		cell: PreviewCell,
+		collections: ["posts", "pages"],
+		align: "end" as const,
+		order: 10,
+	},
+];

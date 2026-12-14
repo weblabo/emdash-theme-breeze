@@ -75,20 +75,25 @@ const xUrl = resolveSocialUrl(social.twitter, "https://x.com/");
 const githubUrl = resolveSocialUrl(social.github, "https://github.com/");
 let cfBeaconToken = import.meta.env.PUBLIC_CF_WEB_ANALYTICS_TOKEN || "";
 let gaMeasurementId = import.meta.env.PUBLIC_GA_MEASUREMENT_ID || "";
+let clarityProjectId = import.meta.env.PUBLIC_CLARITY_PROJECT_ID || "";
 let adsenseClientId = import.meta.env.PUBLIC_ADSENSE_CLIENT_ID || "";
-if (!cfBeaconToken || !gaMeasurementId || !adsenseClientId) {
+if (!cfBeaconToken || !gaMeasurementId || !clarityProjectId || !adsenseClientId) {
 	try {
 		const { env } = (await import("cloudflare:workers")) as unknown as {
 			env: Record<string, string | undefined>;
 		};
 		if (!cfBeaconToken) cfBeaconToken = env.CF_WEB_ANALYTICS_TOKEN || "";
 		if (!gaMeasurementId) gaMeasurementId = env.GA_MEASUREMENT_ID || "";
+		if (!clarityProjectId) clarityProjectId = env.CLARITY_PROJECT_ID || "";
 		if (!adsenseClientId) adsenseClientId = env.ADSENSE_CLIENT_ID || "";
 	} catch {
 		// Ignore when running outside Cloudflare Workers
 	}
 }
 const safeGaId = /^[A-Z0-9-]+$/i.test(gaMeasurementId.trim()) ? gaMeasurementId.trim() : "";
+const safeClarityId = /^[a-z0-9]{6,20}$/i.test(clarityProjectId.trim())
+	? clarityProjectId.trim()
+	: "";
 const safeAdSenseId = /^ca-pub-\d{10,20}$/.test(adsenseClientId.trim())
 	? adsenseClientId.trim()
 	: "";
@@ -117,6 +122,7 @@ const footerMenuItems = footerMenuResult.data?.items ?? [
 	{ label: "このサイトについて", url: "/pages/about", target: undefined },
 	{ label: "利用規約・免責事項", url: "/pages/terms", target: undefined },
 	{ label: "プライバシーポリシー", url: "/pages/policy", target: undefined },
+	{ label: "ウェブアクセシビリティ方針", url: "/pages/accessibility", target: undefined },
 	{ label: "お問い合わせ", url: "/contact", target: undefined },
 ];
 
@@ -187,6 +193,43 @@ const year = new Date().getFullYear();
 							{ once: true }
 						);
 					})();
+				</script>
+			)
+		}
+		{
+			safeClarityId && (
+				<script is:inline define:vars={{ safeClarityId }}>
+					(function (c, l, a, r, i) {
+						c[a] =
+							c[a] ||
+							function () {
+								(c[a].q = c[a].q || []).push(arguments);
+							};
+						var loaded = false;
+						function loadClarity() {
+							if (loaded) return;
+							loaded = true;
+							var t = l.createElement(r);
+							t.async = true;
+							t.src = "https://www.clarity.ms/tag/" + i;
+							var y = l.getElementsByTagName(r)[0];
+							if (y && y.parentNode) {
+								y.parentNode.insertBefore(t, y);
+							} else {
+								l.head.appendChild(t);
+							}
+						}
+						["pointerdown", "keydown", "scroll", "touchstart"].forEach(function (ev) {
+							window.addEventListener(ev, loadClarity, { once: true, passive: true });
+						});
+						window.addEventListener(
+							"load",
+							function () {
+								setTimeout(loadClarity, 3000);
+							},
+							{ once: true }
+						);
+					})(window, document, "clarity", "script", safeClarityId);
 				</script>
 			)
 		}

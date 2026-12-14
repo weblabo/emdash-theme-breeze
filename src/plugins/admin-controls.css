@@ -113,3 +113,31 @@
   overflow-wrap: normal;
 }
 .lc-scan-summary span { white-space: nowrap; }
+
+.emdash-list-preview-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: .375rem;
+  background: transparent;
+  color: var(--kumo-text-secondary, #475569);
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.emdash-list-preview-btn:hover:not(:disabled) {
+  background: var(--kumo-bg-subtle, color-mix(in srgb, CanvasText 8%, Canvas));
+  border-color: var(--kumo-border-default, #cbd5e1);
+  color: var(--kumo-text-primary, CanvasText);
+}
+.emdash-list-preview-btn:focus-visible {
+  outline: 2px solid var(--kumo-border-focus, #2563eb);
+  outline-offset: 2px;
+}
+.emdash-list-preview-btn:disabled {
+  opacity: .55;
+  cursor: progress;
+}
