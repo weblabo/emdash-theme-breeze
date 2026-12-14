@@ -15,9 +15,11 @@ An editorial blog theme (**Breeze**) for [EmDash](https://github.com/emdash-cms/
   - `breeze-blocks`: Callout, Link Card (OGP via `HTMLRewriter`), Gadget Card, Toggle block, Code block with Prism highlighting
   - `breeze-contact`: Contact form builder with Cloudflare Turnstile verification and SMTP auto-reply
   - `breeze-link-checker`: Broken-link scanner & publish gate with whitelist and media cleanup
+  - `breeze-preview-audit`: Batch accessibility audit (`axe-core`) and content list preview button column
+  - `breeze-dashboard-summary`: Admin dashboard summary widget (drafts, link check, a11y audit, contact inquiries) with toggleable settings
   - `breeze-x-autopost`: Automatic X (Twitter) posting via OAuth 2.0 PKCE on post publish
 
-> Optional plugins can be enabled or removed in `astro.config.mjs`.
+> Optional plugins can be enabled or removed in `astro.config.mjs`. See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## Infrastructure
 
