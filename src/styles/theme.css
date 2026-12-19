@@ -54,7 +54,7 @@
 	--logo-icon-right: light-dark(#2c425c, #587699);
 	--logo-text: light-dark(#243850, #e2ecf7);
 
-	/* Brand theme colors (matching the WebLabo navy/slate identity, WCAG AAA contrast) */
+	/* Brand theme colors (matching the Breeze navy/slate identity, WCAG AAA contrast) */
 	--color-brand: light-dark(#2c425c, #94adc9);
 	--color-brand-hover: light-dark(#1e3146, #b3c7de);
 	--color-on-brand: light-dark(#ffffff, #0a0a0a);

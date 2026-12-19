@@ -2,6 +2,16 @@
 
 All notable changes to **EmDash Theme — Breeze** (`emdash-theme-breeze`) are documented in this file.
 
+## [0.2.1] - 2026-12-20
+
+### Changed
+- **Dynamic `security.txt` (`src/worker.ts`)**: Replaced the static `public/.well-known/security.txt` with a dynamic Worker response resolving `Contact` and `Canonical` from `env.SITE_URL` (falling back to `url.origin`).
+- **Dynamic `site.webmanifest` (`src/pages/site.webmanifest.ts`)**: Replaced the static `public/site.webmanifest` with a dynamic Astro endpoint populated from EmDash `getSiteSettings()` (`title` / `tagline`).
+- **Theme Distribution Cleanup**:
+  - Removed site-specific eyecatch generation script and assets (`scripts/eyecatch-generator.mjs`, `scripts/eyecatch-assets/`) from the distributed theme repository.
+  - Removed site-specific MCP server entries from `.cursor/mcp.json` and `.vscode/mcp.json`, leaving only `emdash-docs`.
+  - Removed the stale `.claude/skills` symlink, added `public/google*.html` to `.gitignore` (untracking local verification HTML), and cleaned up site-specific references in `AGENTS.md` and `src/styles/theme.css`.
+
 ## [0.2.0] - 2026-12-19
 
 ### Added
