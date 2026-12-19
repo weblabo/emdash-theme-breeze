@@ -1,9 +1,13 @@
-import { definePlugin, getTermsForEntries } from "emdash";
+import { definePlugin } from "emdash";
 import twitterText from "twitter-text";
 import { getValidXAccessToken, type XOAuthEnv } from "./oauth2";
+import {
+	handlePreviewHashtagsRoute,
+	handlePriorityTagsRoute,
+	resolvePostSocialHashtags,
+} from "../../utils/social-hashtags";
 
 const DEFAULT_MAX_HASHTAGS = 2;
-const INTERNAL_TAGS = new Set(["pickup", "ピックアップ"]);
 const graphemes = new Intl.Segmenter();
 
 function weightedLength(str: string): number {
@@ -29,15 +33,6 @@ function truncateToWeightedLength(str: string, maxWeight: number): string {
 		}
 	}
 	return out;
-}
-
-function formatHashtag(raw: string): string | null {
-	const cleaned = raw
-		.trim()
-		.replace(/^[#＃]+/, "")
-		.replace(/[\s・/／\-.,!?()（）「」『』]+/g, "");
-	if (!cleaned) return null;
-	return `#${cleaned}`;
 }
 
 function buildTweetText(
@@ -74,6 +69,7 @@ export function createPlugin() {
 		version: "0.1.0",
 		capabilities: ["content:read"],
 		admin: {
+			pages: [{ path: "/tags", label: "X優先タグ設定", icon: "hash" }],
 			settingsSchema: {
 				enabled: {
 					type: "boolean",
@@ -88,7 +84,7 @@ export function createPlugin() {
 				prefix: {
 					type: "string",
 					label: "投稿の冒頭に付ける文言（任意）",
-					default: "【新着記事】",
+					default: "",
 				},
 				includeTags: {
 					type: "boolean",
@@ -113,6 +109,18 @@ export function createPlugin() {
 				},
 			},
 		},
+		routes: {
+			priorityTags: {
+				permission: "plugins:manage",
+				methods: ["GET", "POST"],
+				handler: async (routeCtx) => handlePriorityTagsRoute(routeCtx, DEFAULT_MAX_HASHTAGS),
+			},
+			previewHashtags: {
+				permission: "content:read",
+				methods: ["GET"],
+				handler: async (routeCtx) => handlePreviewHashtagsRoute(routeCtx, DEFAULT_MAX_HASHTAGS),
+			},
+		},
 		hooks: {
 			"content:afterPublish": async (event, ctx) => {
 				if (event.collection !== "posts") return;
@@ -126,6 +134,7 @@ export function createPlugin() {
 					includeTags?: boolean;
 					maxHashtags?: number;
 					includeExcerpt?: boolean;
+					priorityHashtags?: string;
 					hashtags?: string;
 				};
 				if (settings.enabled === false) {
@@ -138,10 +147,12 @@ export function createPlugin() {
 					title?: string;
 					excerpt?: string | null;
 					post_to_x?: boolean | number | null;
+					sns_hashtags?: string | null;
 					data?: {
 						title?: string;
 						excerpt?: string | null;
 						post_to_x?: boolean | number | null;
+						sns_hashtags?: string | null;
 					};
 				};
 				const entryId = entry?.id ?? "";
@@ -149,6 +160,7 @@ export function createPlugin() {
 				const title = (entry?.data?.title ?? entry?.title ?? "").trim();
 				const excerpt = (entry?.data?.excerpt ?? entry?.excerpt ?? "").trim();
 				const postToX = entry?.data?.post_to_x ?? entry?.post_to_x;
+				const customHashtags = entry?.data?.sns_hashtags ?? entry?.sns_hashtags ?? "";
 
 				if (!entryId || !slug || !title) {
 					return;
@@ -194,33 +206,16 @@ export function createPlugin() {
 				const maxHashtags = Number.isFinite(configuredMaxHashtags)
 					? Math.max(0, Math.floor(configuredMaxHashtags))
 					: DEFAULT_MAX_HASHTAGS;
-				const hashtagSet = new Map<string, string>();
-				if (maxHashtags > 0 && settings.includeTags !== false) {
-					try {
-						const tagMap = await getTermsForEntries("posts", [entryId], "tag");
-						const postTags = tagMap.get(entryId) ?? [];
-						for (const t of postTags) {
-							const formatted = formatHashtag(t.label);
-							if (!formatted) continue;
-							const key = formatted.toLowerCase();
-							if (INTERNAL_TAGS.has(t.slug.toLowerCase()) || INTERNAL_TAGS.has(key.slice(1))) continue;
-							hashtagSet.set(key, formatted);
-						}
-					} catch (err) {
-						ctx.log.warn("Failed to fetch post tags for hashtags", {
-							error: err instanceof Error ? err.message : String(err),
-						});
-					}
-				}
-				if (maxHashtags > 0 && settings.hashtags?.trim()) {
-					for (const part of settings.hashtags.trim().split(/\s+/)) {
-						const formatted = formatHashtag(part);
-						if (formatted) {
-							hashtagSet.set(formatted.toLowerCase(), formatted);
-						}
-					}
-				}
-				const hashtags = Array.from(hashtagSet.values()).slice(0, maxHashtags);
+				const hashtags = await resolvePostSocialHashtags({
+					db: env.DB,
+					entryId,
+					maxHashtags,
+					includeTags: settings.includeTags !== false,
+					priorityHashtags: settings.priorityHashtags,
+					fixedHashtags: settings.hashtags,
+					customHashtags,
+					onWarn: (msg, detail) => ctx.log.warn(msg, detail),
+				});
 
 				const baseUrl = (settings.siteUrl?.trim() || (env as { SITE_URL?: string }).SITE_URL?.trim() || "").replace(/\/+$/, "");
 				if (!baseUrl) {
@@ -231,7 +226,7 @@ export function createPlugin() {
 				const tweetText = buildTweetText(
 					title,
 					postUrl,
-					settings.prefix ?? "【新着記事】",
+					settings.prefix ?? "",
 					hashtags,
 					settings.includeExcerpt === false ? "" : excerpt,
 				);

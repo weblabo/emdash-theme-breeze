@@ -2,6 +2,20 @@
 
 All notable changes to **EmDash Theme — Breeze** (`emdash-theme-breeze`) are documented in this file.
 
+## [0.2.0] - 2026-12-19
+
+### Added
+- **Bluesky Autopost Plugin (`breeze-bluesky-autopost`)**: Added automatic Bluesky posting on post publish with rich-text link/hashtag facets, OGP card thumbnail upload, and D1 duplicate prevention (`_breeze_bluesky_posts`).
+- **Bluesky Footer Link (`Base.astro`)**: Added a Bluesky social link in the site footer resolved from `PUBLIC_BLUESKY_HANDLE`, plugin settings, or `BLUESKY_HANDLE`.
+- **Priority Hashtags & Editor Preview/Override Widget**:
+  - Added shared social hashtag resolution (`src/utils/social-hashtags.ts`) and admin priority hashtag configuration pages (`src/plugins/priority-hashtags-admin.tsx`) for X and Bluesky.
+  - Added the `breeze-x-autopost:snsHashtags` custom field widget (`src/plugins/x-autopost/admin.tsx`) to preview computed hashtags and override them per post in the editor.
+
+### Changed
+- **EmDash v1.8.0**: Upgraded `emdash` and `@emdash-cms/cloudflare` to `^1.8.0` and synced `wrangler.jsonc.example` with Durable Objects (`EMDASH_ROOMS`), Worker Loader (`LOADER`), Cron trigger, and observability settings.
+- **X Autopost Defaults**: Changed the default post prefix in `breeze-x-autopost` from `"【新着記事】"` to `""`.
+- **Repository Cleanup**: Removed `.agents/skills` from the repository to match the global skill setup.
+
 ## [0.1.1] - 2026-12-14
 
 ### Added
