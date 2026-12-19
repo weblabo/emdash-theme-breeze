@@ -16,6 +16,7 @@ data.db-*
 .tmp
 wrangler.jsonc
 public/ads.txt
+public/google*.html
 .mcp.json
 security_best_practices_report.md
 THREAT-MODEL.md
