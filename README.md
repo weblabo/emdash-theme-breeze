@@ -17,7 +17,8 @@ An editorial blog theme (**Breeze**) for [EmDash](https://github.com/emdash-cms/
   - `breeze-link-checker`: Broken-link scanner & publish gate with whitelist and media cleanup
   - `breeze-preview-audit`: Batch accessibility audit (`axe-core`) and content list preview button column
   - `breeze-dashboard-summary`: Admin dashboard summary widget (drafts, link check, a11y audit, contact inquiries) with toggleable settings
-  - `breeze-x-autopost`: Automatic X (Twitter) posting via OAuth 2.0 PKCE on post publish
+  - `breeze-x-autopost`: Automatic X (Twitter) posting via OAuth 2.0 PKCE on post publish, with priority hashtag settings and the `snsHashtags` editor preview/override widget
+  - `breeze-bluesky-autopost`: Automatic Bluesky posting on post publish with rich-text facets, OGP card thumbnails, and priority hashtags
 
 > Optional plugins can be enabled or removed in `astro.config.mjs`. See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
@@ -27,7 +28,7 @@ An editorial blog theme (**Breeze**) for [EmDash](https://github.com/emdash-cms/
 - **Database:** Cloudflare D1
 - **Storage:** Cloudflare R2
 - **Sessions:** Cloudflare KV
-- **Optional Bindings:** Cloudflare AI Search (`AI_SEARCH`), Browser Run (`BROWSER`), Images (`IMAGES`), Rate Limiting
+- **Optional Bindings:** Cloudflare AI Search (`AI_SEARCH`), Browser Run (`BROWSER`), Images (`IMAGES`), Durable Objects (`EMDASH_ROOMS`), Worker Loader (`LOADER`), Cron Triggers, Rate Limiting
 
 ## Local Development
 
@@ -50,6 +51,7 @@ After installing Breeze, customize the following items for your site:
 - **Contact Form & Turnstile** (`wrangler.jsonc` & Secrets): Set `CONTACT_TO_EMAIL`, `EMAIL_SMTP_*`, `TURNSTILE_SITE_KEY`, and run `npx wrangler secret put EMAIL_SMTP_PASS` / `TURNSTILE_SECRET_KEY`.
 - **AI Search Chatbot** (`wrangler.jsonc`): Create an AI Search instance in Cloudflare Dashboard and set `AI_SEARCH_INSTANCE`.
 - **X Autopost** (Secrets & OAuth): Set `X_CLIENT_ID` / `X_CLIENT_SECRET` via `wrangler secret put` and authorize once at `/api/x-oauth/start`.
+- **Bluesky Autopost** (Secrets & Fields): Configure the handle in plugin settings (or `BLUESKY_HANDLE`), set `BLUESKY_APP_PASSWORD` via `wrangler secret put`, and optionally add `post_to_bluesky` / `sns_hashtags` fields to `posts`.
 - **Theme Styling & Plugins**: Override CSS variables in `src/styles/theme.css` (without editing `tokens.css`), and remove unused plugins in `astro.config.mjs`.
 
 ## Deploying to Cloudflare
