@@ -10,6 +10,7 @@ export function breezeXAutopostPlugin(): PluginDescriptor {
 		version: "0.1.0",
 		format: "native",
 		entrypoint: toPosixPath(new URL("./plugin.ts", import.meta.url)),
+		adminEntry: toPosixPath(new URL("./admin.tsx", import.meta.url)),
 		capabilities: ["content:read"],
 	};
 }

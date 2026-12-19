@@ -10,6 +10,7 @@ import { breezeContactPlugin } from "./src/plugins/contact-form/index.ts";
 import { previewAuditPlugin } from "./src/plugins/preview-audit/index.ts";
 import { breezeLinkCheckerPlugin } from "./src/plugins/link-checker/index.ts";
 import { breezeXAutopostPlugin } from "./src/plugins/x-autopost/index.ts";
+import { breezeBlueskyAutopostPlugin } from "./src/plugins/bluesky-autopost/index.ts";
 import { breezeDashboardSummaryPlugin } from "./src/plugins/dashboard-summary/index.ts";
 
 export default defineConfig({
@@ -59,6 +60,7 @@ export default defineConfig({
 			plugins: [
 				breezeBlocksPlugin(),
 				breezeXAutopostPlugin(),
+				breezeBlueskyAutopostPlugin(),
 				breezeContactPlugin(),
 				breezeLinkCheckerPlugin(),
 				previewAuditPlugin(),
