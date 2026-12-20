@@ -52,7 +52,7 @@ After installing Breeze, customize the following items for your site:
 - **AI Search Chatbot** (`wrangler.jsonc`): Create an AI Search instance in Cloudflare Dashboard and set `AI_SEARCH_INSTANCE`.
 - **X Autopost** (Secrets & OAuth): Set `X_CLIENT_ID` / `X_CLIENT_SECRET` via `wrangler secret put` and authorize once at `/api/x-oauth/start`.
 - **Bluesky Autopost** (Secrets & Fields): Configure the handle in plugin settings (or `BLUESKY_HANDLE`), set `BLUESKY_APP_PASSWORD` via `wrangler secret put`, and optionally add `post_to_bluesky` / `sns_hashtags` fields to `posts`.
-- **Theme Styling & Plugins**: Override CSS variables in `src/styles/theme.css` (without editing `tokens.css`), and remove unused plugins in `astro.config.mjs`.
+- **Theme Styling & Plugins**: Override CSS variables in `src/styles/theme.css` (without editing `tokens.css`), place optional gitignored site-specific CSS in `src/styles/local.css`, and remove unused plugins in `astro.config.mjs`.
 
 ## Deploying to Cloudflare
 

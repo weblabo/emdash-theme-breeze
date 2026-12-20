@@ -7,8 +7,11 @@
  * - Both: hasHeaderRow: true AND (hasHeaderColumn: true or tbody col 0 cells isHeader: true)
  * - None: hasHeaderRow: false, hasHeaderColumn: false (and no isHeader cells)
  */
+import type { ComponentProps } from "astro/types";
 import { PortableText } from "emdash/ui";
 import LinkMark from "./LinkMark.astro";
+
+type PortableTextValue = ComponentProps<typeof PortableText>["value"];
 
 export interface Props {
 	node: {
@@ -161,7 +164,7 @@ const minimumWidth = columnWidths
 								rowspan={cell.rowspan}
 								style={cell.textAlign ? `text-align: ${cell.textAlign};` : undefined}
 							>
-								{cell.blocks ? <PortableText value={cell.blocks as any} components={{ mark: { link: LinkMark } }} /> : cell.text}
+								{cell.blocks ? <PortableText value={cell.blocks as PortableTextValue} components={{ mark: { link: LinkMark } }} /> : cell.text}
 							</th>
 						))}
 					</tr>
@@ -184,7 +187,7 @@ const minimumWidth = columnWidths
 									rowspan={cell.rowspan}
 									style={cell.textAlign ? `text-align: ${cell.textAlign};` : undefined}
 								>
-									{cell.blocks ? <PortableText value={cell.blocks as any} components={{ mark: { link: LinkMark } }} /> : cell.text}
+									{cell.blocks ? <PortableText value={cell.blocks as PortableTextValue} components={{ mark: { link: LinkMark } }} /> : cell.text}
 								</CellTag>
 							);
 						})}

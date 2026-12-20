@@ -1,0 +1,123 @@
+---
+export interface Props {
+	safeGaId: string;
+	safeClarityId: string;
+	safeAdSenseId: string;
+}
+
+const { safeGaId, safeClarityId, safeAdSenseId } = Astro.props;
+---
+
+{
+	safeGaId && (
+		<script is:inline define:vars={{ safeGaId }}>
+			window.dataLayer = window.dataLayer || [];
+			function gtag() {
+				dataLayer.push(arguments);
+			}
+			gtag("js", new Date());
+			if (!safeGaId.startsWith("GTM-")) {
+				gtag("config", safeGaId);
+			}
+			(function () {
+				var loaded = false;
+				function loadGa() {
+					if (loaded) return;
+					loaded = true;
+					var s = document.createElement("script");
+					s.async = true;
+					s.src = safeGaId.startsWith("GTM-")
+						? "https://www.googletagmanager.com/gtm.js?id=" + safeGaId
+						: "https://www.googletagmanager.com/gtag/js?id=" + safeGaId;
+					document.head.appendChild(s);
+				}
+				["pointerdown", "keydown", "scroll", "touchstart"].forEach(function (ev) {
+					window.addEventListener(ev, loadGa, { once: true, passive: true });
+				});
+				window.addEventListener(
+					"load",
+					function () {
+						setTimeout(loadGa, 3000);
+					},
+					{ once: true }
+				);
+			})();
+		</script>
+	)
+}
+{
+	safeClarityId && (
+		<script is:inline define:vars={{ safeClarityId }}>
+			(function (c, l, a, r, i) {
+				c[a] =
+					c[a] ||
+					function () {
+						(c[a].q = c[a].q || []).push(arguments);
+					};
+				var loaded = false;
+				function loadClarity() {
+					if (loaded) return;
+					loaded = true;
+					var t = l.createElement(r);
+					t.async = true;
+					t.src = "https://www.clarity.ms/tag/" + i;
+					var y = l.getElementsByTagName(r)[0];
+					if (y && y.parentNode) {
+						y.parentNode.insertBefore(t, y);
+					} else {
+						l.head.appendChild(t);
+					}
+				}
+				["pointerdown", "keydown", "scroll", "touchstart"].forEach(function (ev) {
+					window.addEventListener(ev, loadClarity, { once: true, passive: true });
+				});
+				window.addEventListener(
+					"load",
+					function () {
+						setTimeout(loadClarity, 3000);
+					},
+					{ once: true }
+				);
+			})(window, document, "clarity", "script", safeClarityId);
+		</script>
+	)
+}
+{
+	safeAdSenseId && (
+		<script
+			async
+			fetchpriority="low"
+			src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${safeAdSenseId}`}
+			crossorigin="anonymous"
+		/>
+	)
+}
+<script type="speculationrules" is:inline>
+	{
+		"prerender": [
+			{
+				"where": {
+					"and": [
+						{ "href_matches": "/*" },
+						{ "not": { "href_matches": "/_emdash/*" } },
+						{ "not": { "href_matches": "/rss.xml" } }
+					]
+				},
+				"eagerness": "moderate"
+			}
+		]
+	}
+</script>
+<script is:inline>
+	// Apply an explicit theme choice immediately to prevent flash.
+	// With no cookie, color-scheme: light dark follows the OS.
+	(function () {
+		var row = document.cookie.split("; ").find(function (item) {
+			return item.startsWith("theme=");
+		});
+		var theme = row ? row.slice(6) : null;
+		if (theme === "dark" || theme === "light") {
+			document.documentElement.classList.add(theme);
+		}
+	})();
+</script>

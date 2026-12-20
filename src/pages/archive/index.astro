@@ -1,27 +1,26 @@
 ---
 import {
-	getEmDashCollection,
 	getSiteSettingsWithCacheHint,
 	getTermsForEntries,
 } from "emdash";
 import PostCard from "../../components/PostCard.astro";
 import Breadcrumb from "../../components/Breadcrumb.astro";
 import Base from "../../layouts/Base.astro";
+import { fetchAllPublishedPostsForNav } from "../../utils/post-navigation";
 import { resolveBlogSiteIdentity } from "../../utils/site-identity";
 
 const { data: settings, cacheHint: settingsCacheHint } =
 	await getSiteSettingsWithCacheHint();
 const { siteTitle } = resolveBlogSiteIdentity(settings);
 
-const { entries: allPosts, cacheHint: postsCacheHint } =
-	await getEmDashCollection("posts", {
-		orderBy: { published_at: "desc" },
-		limit: 200,
-	});
+const { entries: allPosts, cacheHints: postsCacheHints } =
+	await fetchAllPublishedPostsForNav();
 
 if (Astro.cache?.enabled) {
 	Astro.cache.set(settingsCacheHint);
-	Astro.cache.set(postsCacheHint);
+	for (const hint of postsCacheHints) {
+		Astro.cache.set(hint);
+	}
 }
 
 const jstFormatter = new Intl.DateTimeFormat("ja-JP", {

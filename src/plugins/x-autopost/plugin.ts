@@ -6,6 +6,15 @@ import {
 	handlePriorityTagsRoute,
 	resolvePostSocialHashtags,
 } from "../../utils/social-hashtags";
+import {
+	buildAutopostUrl,
+	claimAutopostSlot,
+	extractAutopostEntry,
+	finalizeAutopostSlot,
+	releaseAutopostSlot,
+	resolveAutopostBaseUrl,
+	resolveMaxHashtags,
+} from "../../utils/social-autopost";
 
 const DEFAULT_MAX_HASHTAGS = 2;
 const graphemes = new Intl.Segmenter();
@@ -141,32 +150,13 @@ export function createPlugin() {
 					return;
 				}
 
-				const entry = event.content as unknown as {
-					id?: string;
-					slug?: string;
-					title?: string;
-					excerpt?: string | null;
-					post_to_x?: boolean | number | null;
-					sns_hashtags?: string | null;
-					data?: {
-						title?: string;
-						excerpt?: string | null;
-						post_to_x?: boolean | number | null;
-						sns_hashtags?: string | null;
-					};
-				};
-				const entryId = entry?.id ?? "";
-				const slug = entry?.slug ?? "";
-				const title = (entry?.data?.title ?? entry?.title ?? "").trim();
-				const excerpt = (entry?.data?.excerpt ?? entry?.excerpt ?? "").trim();
-				const postToX = entry?.data?.post_to_x ?? entry?.post_to_x;
-				const customHashtags = entry?.data?.sns_hashtags ?? entry?.sns_hashtags ?? "";
-
-				if (!entryId || !slug || !title) {
+				const extracted = extractAutopostEntry(event.content, "post_to_x");
+				if (!extracted) {
 					return;
 				}
+				const { entryId, slug, title, excerpt, toggleEnabled, customHashtags } = extracted;
 
-				if (postToX !== true && postToX !== 1) {
+				if (!toggleEnabled) {
 					ctx.log.info("Skipping X autopost (post_to_x is off for this entry)", {
 						entryId,
 					});
@@ -202,10 +192,7 @@ export function createPlugin() {
 
 				if (!env.DB) return;
 
-				const configuredMaxHashtags = settings.maxHashtags ?? DEFAULT_MAX_HASHTAGS;
-				const maxHashtags = Number.isFinite(configuredMaxHashtags)
-					? Math.max(0, Math.floor(configuredMaxHashtags))
-					: DEFAULT_MAX_HASHTAGS;
+				const maxHashtags = resolveMaxHashtags(settings.maxHashtags, DEFAULT_MAX_HASHTAGS);
 				const hashtags = await resolvePostSocialHashtags({
 					db: env.DB,
 					entryId,
@@ -217,12 +204,15 @@ export function createPlugin() {
 					onWarn: (msg, detail) => ctx.log.warn(msg, detail),
 				});
 
-				const baseUrl = (settings.siteUrl?.trim() || (env as { SITE_URL?: string }).SITE_URL?.trim() || "").replace(/\/+$/, "");
+				const baseUrl = resolveAutopostBaseUrl(
+					settings.siteUrl,
+					(env as { SITE_URL?: string }).SITE_URL,
+				);
 				if (!baseUrl) {
 					console.warn("[breeze-x-autopost] siteUrl / SITE_URL が未設定のため投稿をスキップしました。");
 					return;
 				}
-				const postUrl = `${baseUrl}/posts/${encodeURIComponent(slug)}`;
+				const postUrl = buildAutopostUrl(baseUrl, slug);
 				const tweetText = buildTweetText(
 					title,
 					postUrl,
@@ -231,10 +221,9 @@ export function createPlugin() {
 					settings.includeExcerpt === false ? "" : excerpt,
 				);
 
-				const reservation = "pending:" + crypto.randomUUID();
-                const claimed = await env.DB.prepare("INSERT INTO _breeze_x_posts (entry_id, slug, tweet_id) VALUES (?1, ?2, ?3) ON CONFLICT(entry_id) DO NOTHING RETURNING entry_id").bind(entryId, slug, reservation).first();
-                if (!claimed) return;
-                const res = await fetch("https://api.x.com/2/tweets", {
+				const reservation = await claimAutopostSlot(env.DB, "x", entryId, slug);
+				if (!reservation) return;
+				const res = await fetch("https://api.x.com/2/tweets", {
 					method: "POST",
 					headers: {
 						Authorization: `Bearer ${accessToken}`,
@@ -244,8 +233,10 @@ export function createPlugin() {
 				});
 
 				if (!res.ok) {
-					if (res.status >= 400 && res.status < 500) await env.DB.prepare("DELETE FROM _breeze_x_posts WHERE entry_id=?1 AND tweet_id=?2").bind(entryId, reservation).run();
-                    const errText = await res.text().catch(() => "");
+					if (res.status >= 400 && res.status < 500) {
+						await releaseAutopostSlot(env.DB, "x", entryId, reservation);
+					}
+					const errText = await res.text().catch(() => "");
 					ctx.log.error("Failed to post to X", {
 						status: res.status,
 						body: errText.slice(0, 300),
@@ -262,10 +253,7 @@ export function createPlugin() {
 
 				if (env.DB) {
 					try {
-						await env.DB.prepare(
-							`UPDATE _breeze_x_posts SET tweet_id=?3 WHERE entry_id=?1 AND tweet_id=?2`,
-                        ).bind(entryId, reservation, tweetId)
-							.run();
+						await finalizeAutopostSlot(env.DB, "x", entryId, reservation, tweetId);
 					} catch (err) {
 						ctx.log.warn("Failed to record posted tweet in D1", {
 							error: err instanceof Error ? err.message : String(err),

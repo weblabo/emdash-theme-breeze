@@ -63,10 +63,6 @@ export function getReadingStats(content: PortableTextBlock[] | undefined): {
 	return { minutes, charCount };
 }
 
-export function getReadingTime(content: PortableTextBlock[] | undefined): number {
-	return getReadingStats(content).minutes;
-}
-
 /**
  * Format reading time and optional character count for display
  */

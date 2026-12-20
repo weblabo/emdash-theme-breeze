@@ -19,6 +19,8 @@ public/ads.txt
 public/google*.html
 # Local site-specific plugins (not distributed with the theme)
 src/plugins/local/
+# Local site-specific CSS overrides (not distributed with the theme)
+src/styles/local.css
 .mcp.json
 security_best_practices_report.md
 THREAT-MODEL.md

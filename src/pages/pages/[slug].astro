@@ -3,7 +3,7 @@ import {
 	getEmDashEntry,
 	getSeoMeta,
 	decodeSlug,
-	getSiteSettings,
+	getSiteSettingsWithCacheHint,
 } from "emdash";
 import { PortableText } from "emdash/ui";
 import PreviewAudit from "../../plugins/preview-audit/PreviewAudit.astro";
@@ -30,8 +30,12 @@ if (!page) {
 	return Astro.rewrite("/404");
 }
 
-if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
-const { siteTitle } = resolveBlogSiteIdentity(await getSiteSettings());
+const settingsResult = await getSiteSettingsWithCacheHint();
+if (Astro.cache?.enabled) {
+	Astro.cache.set(cacheHint);
+	Astro.cache.set(settingsResult.cacheHint);
+}
+const { siteTitle } = resolveBlogSiteIdentity(settingsResult.data);
 const dynamicOgImage = `${Astro.url.origin}/og/${encodeURIComponent(slug)}.png`;
 const seo = getSeoMeta(page, {
 	siteTitle,

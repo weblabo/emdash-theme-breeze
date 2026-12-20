@@ -225,7 +225,7 @@ export async function generateOgPng(options: OgImageOptions): Promise<Uint8Array
 															fontSize: "20px",
 															fontWeight: 700,
 														},
-														children: "W",
+														children: Array.from(siteTitle)[0]?.toUpperCase() || "B",
 													},
 												},
 												{
