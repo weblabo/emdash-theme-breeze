@@ -3,6 +3,15 @@ import {
 	handlePriorityTagsRoute,
 	resolvePostSocialHashtags,
 } from "../../utils/social-hashtags";
+import {
+	buildAutopostUrl,
+	claimAutopostSlot,
+	extractAutopostEntry,
+	finalizeAutopostSlot,
+	releaseAutopostSlot,
+	resolveAutopostBaseUrl,
+	resolveMaxHashtags,
+} from "../../utils/social-autopost";
 
 const DEFAULT_PDS_URL = "https://bsky.social";
 const DEFAULT_MAX_HASHTAGS = 2;
@@ -269,32 +278,13 @@ export function createPlugin() {
 					return;
 				}
 
-				const entry = event.content as unknown as {
-					id?: string;
-					slug?: string;
-					title?: string;
-					excerpt?: string | null;
-					post_to_bluesky?: boolean | number | null;
-					sns_hashtags?: string | null;
-					data?: {
-						title?: string;
-						excerpt?: string | null;
-						post_to_bluesky?: boolean | number | null;
-						sns_hashtags?: string | null;
-					};
-				};
-				const entryId = entry?.id ?? "";
-				const slug = entry?.slug ?? "";
-				const title = (entry?.data?.title ?? entry?.title ?? "").trim();
-				const excerpt = (entry?.data?.excerpt ?? entry?.excerpt ?? "").trim();
-				const postToBluesky = entry?.data?.post_to_bluesky ?? entry?.post_to_bluesky;
-				const customHashtags = entry?.data?.sns_hashtags ?? entry?.sns_hashtags ?? "";
-
-				if (!entryId || !slug || !title) {
+				const extracted = extractAutopostEntry(event.content, "post_to_bluesky");
+				if (!extracted) {
 					return;
 				}
+				const { entryId, slug, title, excerpt, toggleEnabled, customHashtags } = extracted;
 
-				if (settings.requireEntryToggle !== false && postToBluesky !== true && postToBluesky !== 1) {
+				if (settings.requireEntryToggle !== false && !toggleEnabled) {
 					ctx.log.info("Skipping Bluesky autopost (post_to_bluesky is off for this entry)", {
 						entryId,
 					});
@@ -321,7 +311,7 @@ export function createPlugin() {
 
 				if (!env.DB) return;
 
-				const baseUrl = (settings.siteUrl?.trim() || env.SITE_URL?.trim() || "").replace(/\/+$/, "");
+				const baseUrl = resolveAutopostBaseUrl(settings.siteUrl, env.SITE_URL);
 				if (!baseUrl) {
 					ctx.log.warn("siteUrl / SITE_URL is not set; skipping Bluesky autopost");
 					return;
@@ -332,23 +322,11 @@ export function createPlugin() {
 					"",
 				);
 
-				await env.DB.prepare(
-					"CREATE TABLE IF NOT EXISTS _breeze_bluesky_posts (entry_id TEXT PRIMARY KEY, slug TEXT NOT NULL, post_uri TEXT NOT NULL, created_at TEXT DEFAULT (datetime('now')))",
-				).run();
-
-				const reservation = "pending:" + crypto.randomUUID();
-				const claimed = await env.DB.prepare(
-					"INSERT INTO _breeze_bluesky_posts (entry_id, slug, post_uri) VALUES (?1, ?2, ?3) ON CONFLICT(entry_id) DO NOTHING RETURNING entry_id",
-				)
-					.bind(entryId, slug, reservation)
-					.first();
-				if (!claimed) return;
+				const reservation = await claimAutopostSlot(env.DB, "bluesky", entryId, slug);
+				if (!reservation) return;
 
 				try {
-					const configuredMaxHashtags = settings.maxHashtags ?? DEFAULT_MAX_HASHTAGS;
-					const maxHashtags = Number.isFinite(configuredMaxHashtags)
-						? Math.max(0, Math.floor(configuredMaxHashtags))
-						: DEFAULT_MAX_HASHTAGS;
+					const maxHashtags = resolveMaxHashtags(settings.maxHashtags, DEFAULT_MAX_HASHTAGS);
 					const hashtags = await resolvePostSocialHashtags({
 						db: env.DB,
 						entryId,
@@ -360,7 +338,7 @@ export function createPlugin() {
 						onWarn: (msg, detail) => ctx.log.warn(msg, detail),
 					});
 
-					const postUrl = `${baseUrl}/posts/${encodeURIComponent(slug)}`;
+					const postUrl = buildAutopostUrl(baseUrl, slug);
 					const { text, urlStartChar, urlEndChar, tagRanges } = buildBlueskyPostText(
 						title,
 						postUrl,
@@ -409,11 +387,7 @@ export function createPlugin() {
 
 					if (!res.ok) {
 						if (res.status >= 400 && res.status < 500) {
-							await env.DB.prepare(
-								"DELETE FROM _breeze_bluesky_posts WHERE entry_id=?1 AND post_uri=?2",
-							)
-								.bind(entryId, reservation)
-								.run();
+							await releaseAutopostSlot(env.DB, "bluesky", entryId, reservation);
 						}
 						const errText = await res.text().catch(() => "");
 						ctx.log.error("Failed to post to Bluesky", {
@@ -428,18 +402,11 @@ export function createPlugin() {
 					const payload = (await res.json().catch(() => ({}))) as { uri?: string };
 					const postUri = payload?.uri ?? "unknown";
 
-					await env.DB.prepare(
-						"UPDATE _breeze_bluesky_posts SET post_uri=?3 WHERE entry_id=?1 AND post_uri=?2",
-					)
-						.bind(entryId, reservation, postUri)
-						.run();
+					await finalizeAutopostSlot(env.DB, "bluesky", entryId, reservation, postUri);
 
 					ctx.log.info("Auto-posted to Bluesky", { entryId, slug, postUri });
 				} catch (err) {
-					await env.DB.prepare("DELETE FROM _breeze_bluesky_posts WHERE entry_id=?1 AND post_uri=?2")
-						.bind(entryId, reservation)
-						.run()
-						.catch(() => {});
+					await releaseAutopostSlot(env.DB, "bluesky", entryId, reservation).catch(() => {});
 					ctx.log.error("Bluesky autopost error", {
 						error: err instanceof Error ? err.message : String(err),
 						entryId,

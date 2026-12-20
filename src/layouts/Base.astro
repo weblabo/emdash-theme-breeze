@@ -14,9 +14,17 @@ import { createPublicPageContext } from "emdash/page";
 import { getSiteLocale } from "../utils/locale";
 import { resolveBlogSiteIdentity } from "../utils/site-identity";
 import ChatWidget from "../components/ChatWidget.astro";
+import HeadScripts from "../components/HeadScripts.astro";
 import tokensCss from "../styles/tokens.css?inline";
 import themeCss from "../styles/theme.css?inline";
 import layoutCss from "../styles/public-layout.css?inline";
+
+const localCssModules = import.meta.glob<string>("../styles/local.css", {
+	query: "?inline",
+	import: "default",
+	eager: true,
+});
+const localCss = localCssModules["../styles/local.css"] ?? "";
 
 interface Props {
 	title: string;
@@ -57,7 +65,7 @@ if (Astro.cache?.enabled) {
 	Astro.cache.set(footerMenuResult.cacheHint);
 }
 
-const { siteTitle, siteTagline } = resolveBlogSiteIdentity(
+const { siteTitle, siteTagline, siteLogo } = resolveBlogSiteIdentity(
 	settingsResult.data,
 );
 const social = settingsResult.data?.social ?? {};
@@ -164,90 +172,11 @@ const year = new Date().getFullYear();
 		)}
 		<title>{fullTitle}</title>
 		<EmDashHead page={pageCtx} />
-		{
-			safeGaId && (
-				<script is:inline define:vars={{ safeGaId }}>
-					window.dataLayer = window.dataLayer || [];
-					function gtag() {
-						dataLayer.push(arguments);
-					}
-					gtag("js", new Date());
-					if (!safeGaId.startsWith("GTM-")) {
-						gtag("config", safeGaId);
-					}
-					(function () {
-						var loaded = false;
-						function loadGa() {
-							if (loaded) return;
-							loaded = true;
-							var s = document.createElement("script");
-							s.async = true;
-							s.src = safeGaId.startsWith("GTM-")
-								? "https://www.googletagmanager.com/gtm.js?id=" + safeGaId
-								: "https://www.googletagmanager.com/gtag/js?id=" + safeGaId;
-							document.head.appendChild(s);
-						}
-						["pointerdown", "keydown", "scroll", "touchstart"].forEach(function (ev) {
-							window.addEventListener(ev, loadGa, { once: true, passive: true });
-						});
-						window.addEventListener(
-							"load",
-							function () {
-								setTimeout(loadGa, 3000);
-							},
-							{ once: true }
-						);
-					})();
-				</script>
-			)
-		}
-		{
-			safeClarityId && (
-				<script is:inline define:vars={{ safeClarityId }}>
-					(function (c, l, a, r, i) {
-						c[a] =
-							c[a] ||
-							function () {
-								(c[a].q = c[a].q || []).push(arguments);
-							};
-						var loaded = false;
-						function loadClarity() {
-							if (loaded) return;
-							loaded = true;
-							var t = l.createElement(r);
-							t.async = true;
-							t.src = "https://www.clarity.ms/tag/" + i;
-							var y = l.getElementsByTagName(r)[0];
-							if (y && y.parentNode) {
-								y.parentNode.insertBefore(t, y);
-							} else {
-								l.head.appendChild(t);
-							}
-						}
-						["pointerdown", "keydown", "scroll", "touchstart"].forEach(function (ev) {
-							window.addEventListener(ev, loadClarity, { once: true, passive: true });
-						});
-						window.addEventListener(
-							"load",
-							function () {
-								setTimeout(loadClarity, 3000);
-							},
-							{ once: true }
-						);
-					})(window, document, "clarity", "script", safeClarityId);
-				</script>
-			)
-		}
-		{
-			safeAdSenseId && (
-				<script
-					async
-					fetchpriority="low"
-					src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${safeAdSenseId}`}
-					crossorigin="anonymous"
-				/>
-			)
-		}
+		<HeadScripts
+			safeGaId={safeGaId}
+			safeClarityId={safeClarityId}
+			safeAdSenseId={safeAdSenseId}
+		/>
 		{
 			!hasCustomFavicon && (
 				<>
@@ -264,36 +193,7 @@ const year = new Date().getFullYear();
 			title={`${siteTitle} RSS Feed`}
 			href="/rss.xml"
 		/>
-		<script type="speculationrules" is:inline>
-			{
-				"prerender": [
-					{
-						"where": {
-							"and": [
-								{ "href_matches": "/*" },
-								{ "not": { "href_matches": "/_emdash/*" } },
-								{ "not": { "href_matches": "/rss.xml" } }
-							]
-						},
-						"eagerness": "moderate"
-					}
-				]
-			}
-		</script>
-		<script is:inline>
-			// Apply an explicit theme choice immediately to prevent flash.
-			// With no cookie, color-scheme: light dark follows the OS.
-			(function () {
-				var row = document.cookie.split("; ").find(function (item) {
-					return item.startsWith("theme=");
-				});
-				var theme = row ? row.slice(6) : null;
-				if (theme === "dark" || theme === "light") {
-					document.documentElement.classList.add(theme);
-				}
-			})();
-		</script>
-		<style is:inline set:html={tokensCss + layoutCss + themeCss} />
+		<style is:inline set:html={tokensCss + layoutCss + themeCss + localCss} />
 	</head>
 	<body>
 		<EmDashBodyStart page={pageCtx} />
@@ -301,23 +201,36 @@ const year = new Date().getFullYear();
 		<header class="site-header">
 			<div class="frame site-header__inner">
 				<a href="/" class="brand" aria-label={siteTitle}>
-					<svg
-						class="brand__icon-svg"
-						xmlns="http://www.w3.org/2000/svg"
-						viewBox="0 0 76 96"
-						width="27"
-						height="34"
-						aria-hidden="true"
-					>
-						<polygon
-							class="brand__icon-left"
-							points="2,26.4 37.9,6 44.6,10 44.6,39.9 37.9,36 17.8,47.6 17.8,78.6 2,69.6"
-						/>
-						<polygon
-							class="brand__icon-right"
-							points="73.7,26.6 73.7,69.6 37.9,90 31.3,86 31.3,57.1 37.9,60.7 57.9,49.5 57.9,17.6"
-						/>
-					</svg>
+					{
+						siteLogo?.url ? (
+							<img
+								class="brand__icon-img"
+								src={siteLogo.url}
+								alt=""
+								width="32"
+								height="32"
+								decoding="async"
+							/>
+						) : (
+							<svg
+								class="brand__icon-svg"
+								xmlns="http://www.w3.org/2000/svg"
+								viewBox="0 0 64 64"
+								width="32"
+								height="32"
+								aria-hidden="true"
+							>
+								<path
+									class="brand__icon-right"
+									d="M16 12h16c8.5 0 13.5 4.2 13.5 10.6 0 4.5-2.6 7.8-6.8 9.2 5.4 1.3 8.8 5.2 8.8 10.6C47.5 49.4 41.8 54 32.5 54H16V48h16c5.4 0 8.5-2.2 8.5-6 0-3.9-3.2-6.2-9.2-6.2H24c-4.4 0-6.5 2.4-8 6.2V31c2.4-4.2 6.8-6.2 13.2-6.2 5.8 0 9.3-2 9.3-5.6 0-3.5-3.1-5.2-8.5-5.2H22v12.5c-2.6 1.1-4.6 2.8-6 5.2V12z"
+								/>
+								<path
+									class="brand__icon-left"
+									d="M25 36.2c5.8 0 9.6-1.8 12.2-5.4 2.4-3.3 1.4-7.4-2.2-9.6 4.6 1.5 7.5 5 7.5 9.4 0 4.2-2.4 7.3-6.2 8.8 4.8 1.4 7.7 4.9 7.7 9.6 0 6-4.8 9.8-12.8 9.8H21.5c1.8-3.2 4.6-4.8 8.8-4.8h1.5c4.6 0 7.4-1.8 7.4-4.9 0-3.2-2.9-5-8.2-5h-6v-7.9z"
+								/>
+							</svg>
+						)
+					}
 					<span class="brand__name">{siteTitle}</span>
 				</a>
 				<div class="site-header__actions">
@@ -559,23 +472,36 @@ const year = new Date().getFullYear();
 			<div class="frame site-footer__grid">
 				<div class="site-footer__brand">
 					<a href="/" class="brand" aria-label={siteTitle}>
-						<svg
-							class="brand__icon-svg"
-							xmlns="http://www.w3.org/2000/svg"
-							viewBox="0 0 76 96"
-							width="27"
-							height="34"
-							aria-hidden="true"
-						>
-							<polygon
-								class="brand__icon-left"
-								points="2,26.4 37.9,6 44.6,10 44.6,39.9 37.9,36 17.8,47.6 17.8,78.6 2,69.6"
-							/>
-							<polygon
-								class="brand__icon-right"
-								points="73.7,26.6 73.7,69.6 37.9,90 31.3,86 31.3,57.1 37.9,60.7 57.9,49.5 57.9,17.6"
-							/>
-						</svg>
+						{
+							siteLogo?.url ? (
+								<img
+									class="brand__icon-img"
+									src={siteLogo.url}
+									alt=""
+									width="32"
+									height="32"
+									decoding="async"
+								/>
+							) : (
+								<svg
+									class="brand__icon-svg"
+									xmlns="http://www.w3.org/2000/svg"
+									viewBox="0 0 64 64"
+									width="32"
+									height="32"
+									aria-hidden="true"
+								>
+									<path
+										class="brand__icon-right"
+										d="M16 12h16c8.5 0 13.5 4.2 13.5 10.6 0 4.5-2.6 7.8-6.8 9.2 5.4 1.3 8.8 5.2 8.8 10.6C47.5 49.4 41.8 54 32.5 54H16V48h16c5.4 0 8.5-2.2 8.5-6 0-3.9-3.2-6.2-9.2-6.2H24c-4.4 0-6.5 2.4-8 6.2V31c2.4-4.2 6.8-6.2 13.2-6.2 5.8 0 9.3-2 9.3-5.6 0-3.5-3.1-5.2-8.5-5.2H22v12.5c-2.6 1.1-4.6 2.8-6 5.2V12z"
+									/>
+									<path
+										class="brand__icon-left"
+										d="M25 36.2c5.8 0 9.6-1.8 12.2-5.4 2.4-3.3 1.4-7.4-2.2-9.6 4.6 1.5 7.5 5 7.5 9.4 0 4.2-2.4 7.3-6.2 8.8 4.8 1.4 7.7 4.9 7.7 9.6 0 6-4.8 9.8-12.8 9.8H21.5c1.8-3.2 4.6-4.8 8.8-4.8h1.5c4.6 0 7.4-1.8 7.4-4.9 0-3.2-2.9-5-8.2-5h-6v-7.9z"
+									/>
+								</svg>
+							)
+						}
 						<span class="brand__name">{siteTitle}</span>
 					</a>
 					{siteTagline && <p class="site-footer__tagline">{siteTagline}</p>}
@@ -691,161 +617,8 @@ const year = new Date().getFullYear();
 		<ChatWidget />
 
 		<script>
-			// Footer scroll-to-top button
-			document.querySelectorAll<HTMLButtonElement | HTMLAnchorElement>("[data-scroll-top]").forEach((btn) => {
-				btn.addEventListener("click", (e) => {
-					e.preventDefault();
-					const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-					window.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
-				});
-			});
-
-			// Theme switcher
-			const themeBtns =
-				document.querySelectorAll<HTMLButtonElement>(".theme-btn");
-			const root = document.documentElement;
-
-			function setCookie(
-				name: string,
-				value: string,
-				maxAge: number = 31536000,
-			) {
-				const secure = location.protocol === "https:" ? "; Secure" : "";
-				if (value === "") {
-					document.cookie = `${name}=; path=/; max-age=0; SameSite=Lax${secure}`;
-				} else {
-					document.cookie = `${name}=${value}; path=/; max-age=${maxAge}; SameSite=Lax${secure}`;
-				}
-			}
-
-			function setTheme(theme: string) {
-				if (theme === "system") {
-					setCookie("theme", "");
-					root.classList.remove("light", "dark");
-				} else {
-					setCookie("theme", theme);
-					root.classList.remove("light", "dark");
-					root.classList.add(theme);
-				}
-				updateActiveBtn(theme);
-			}
-
-			function updateActiveBtn(theme: string) {
-				themeBtns.forEach((btn) => {
-					const active = btn.dataset.theme === theme;
-					btn.classList.toggle("active", active);
-					btn.setAttribute("aria-pressed", String(active));
-				});
-			}
-
-			function getStoredTheme(): string {
-				const row = document.cookie
-					.split("; ")
-					.find((item) => item.startsWith("theme="));
-				return row?.slice(6) || "system";
-			}
-
-			// Initialize
-			const storedTheme = getStoredTheme();
-			setTheme(storedTheme);
-
-			themeBtns.forEach((btn) => {
-				btn.addEventListener("click", () => {
-					setTheme(btn.dataset.theme || "system");
-				});
-			});
-
-			// Header dropdown panels (Search & Menu)
-			const searchToggleBtn = document.getElementById("search-toggle-btn");
-			const menuToggleBtn = document.getElementById("menu-toggle-btn");
-			const searchPanel = document.getElementById("header-search-panel");
-			const menuPanel = document.getElementById("header-menu-panel");
-			const searchInput = document.getElementById("header-search-input") as HTMLInputElement | null;
-			const backdrop = document.getElementById("header-backdrop");
-
-			function closeAllPanels() {
-				searchPanel?.setAttribute("hidden", "");
-				searchPanel?.setAttribute("aria-hidden", "true");
-				menuPanel?.setAttribute("hidden", "");
-				menuPanel?.setAttribute("aria-hidden", "true");
-				searchToggleBtn?.setAttribute("aria-expanded", "false");
-				menuToggleBtn?.setAttribute("aria-expanded", "false");
-				backdrop?.setAttribute("hidden", "");
-				document.body.style.overflow = "";
-			}
-
-			function togglePanel(type: "search" | "menu") {
-				const isSearch = type === "search";
-				const targetPanel = isSearch ? searchPanel : menuPanel;
-				const targetBtn = isSearch ? searchToggleBtn : menuToggleBtn;
-				const isAlreadyOpen = targetPanel && !targetPanel.hasAttribute("hidden");
-
-				closeAllPanels();
-
-				if (!isAlreadyOpen && targetPanel && targetBtn) {
-					targetPanel.removeAttribute("hidden");
-					targetPanel.setAttribute("aria-hidden", "false");
-					targetBtn.setAttribute("aria-expanded", "true");
-					backdrop?.removeAttribute("hidden");
-					document.body.style.overflow = "hidden";
-					if (isSearch && searchInput) {
-						setTimeout(() => searchInput.focus(), 10);
-					}
-				}
-			}
-
-			searchToggleBtn?.addEventListener("click", () => togglePanel("search"));
-			menuToggleBtn?.addEventListener("click", () => togglePanel("menu"));
-			backdrop?.addEventListener("click", closeAllPanels);
-			window.addEventListener("keydown", (e) => {
-				if (e.isComposing) return;
-
-				if (e.key === "Escape") {
-					const isPanelOpen =
-						(searchPanel && !searchPanel.hasAttribute("hidden")) ||
-						(menuPanel && !menuPanel.hasAttribute("hidden"));
-					if (isPanelOpen) {
-						closeAllPanels();
-					}
-					return;
-				}
-
-				const isCtrlOrCmdK =
-					(e.metaKey || e.ctrlKey) &&
-					!e.altKey &&
-					!e.shiftKey &&
-					e.key.toLowerCase() === "k";
-				if (isCtrlOrCmdK) {
-					e.preventDefault();
-					togglePanel("search");
-					return;
-				}
-
-				const target = e.target;
-				const isEditable =
-					target instanceof HTMLElement &&
-					(target.isContentEditable ||
-						target.tagName === "INPUT" ||
-						target.tagName === "TEXTAREA" ||
-						target.tagName === "SELECT");
-				if (!isEditable && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === "/") {
-					e.preventDefault();
-					if (searchPanel?.hasAttribute("hidden")) {
-						togglePanel("search");
-					} else {
-						searchInput?.focus();
-					}
-				}
-			});
-
-			// Compact sticky header on scroll
-			const siteHeader = document.querySelector(".site-header");
-			function updateHeaderScroll() {
-				if (!siteHeader) return;
-				siteHeader.classList.toggle("is-scrolled", window.scrollY > 20);
-			}
-			updateHeaderScroll();
-			window.addEventListener("scroll", updateHeaderScroll, { passive: true });
+			import { initBaseUi } from "../utils/base-ui";
+			initBaseUi();
 		</script>
 
 
@@ -880,7 +653,7 @@ const year = new Date().getFullYear();
 				align-items: center;
 				gap: 8px;
 				flex-shrink: 0;
-				font-family: "SiteLogo", var(--font-body);
+				font-family: var(--font-logo, var(--font-heading));
 				font-size: 1.375rem;
 				font-weight: 700;
 				letter-spacing: -0.02em;
@@ -895,15 +668,18 @@ const year = new Date().getFullYear();
 				gap: 6px;
 			}
 
-			.brand__icon-svg {
+			.brand__icon-svg,
+			.brand__icon-img {
 				height: 32px;
 				width: auto;
 				display: block;
 				flex-shrink: 0;
+				object-fit: contain;
 				transition: height 0.2s ease;
 			}
 
-			.site-header.is-scrolled .brand__icon-svg {
+			.site-header.is-scrolled .brand__icon-svg,
+			.site-header.is-scrolled .brand__icon-img {
 				height: 24px;
 			}
 
@@ -1426,7 +1202,8 @@ const year = new Date().getFullYear();
 					font-size: 1.125rem;
 				}
 
-				.brand__icon-svg {
+				.brand__icon-svg,
+				.brand__icon-img {
 					height: 24px;
 				}
 			}

@@ -2,6 +2,23 @@
 
 All notable changes to **EmDash Theme — Breeze** (`emdash-theme-breeze`) are documented in this file.
 
+## [0.2.3] - 2026-12-20
+
+### Added
+- **Optional Local CSS Override (`src/styles/local.css`)**: Auto-loads gitignored `src/styles/local.css` in `Base.astro` via `import.meta.glob` when present, keeping site-specific font/style rules out of the distributed theme.
+- **Shared Utilities & Components**: Extracted `src/utils/clipboard.ts`, `src/utils/taxonomy-archive.ts`, `src/components/TaxonomyArchiveView.astro`, `src/utils/social-autopost.ts`, `src/utils/post-navigation.ts`, `src/components/HeadScripts.astro`, `src/utils/base-ui.ts`, and `src/plugins/link-checker/types.ts`.
+
+### Changed
+- **Dynamic Site Logo & OGP Monogram**:
+  - Replaced the hardcoded header/footer logo SVG in `Base.astro` with EmDash `siteLogo` support and a generic Breeze SVG fallback; switched `.brand` font-family to `var(--font-logo, var(--font-heading))`.
+  - Replaced the hardcoded `"W"` monogram in `src/utils/og-image.ts` with the first character of `siteTitle`.
+- **Pagination & Cache Hints**:
+  - Lifted the 200-post ceiling across article prev/next & related posts (`posts/[slug].astro`), monthly archives (`archive/index.astro`), and category-filtered search (`search.astro`) via cursor iteration.
+  - Standardized cached SSR pages (`index.astro`, `posts/[slug].astro`, `pages/[slug].astro`, `archive/index.astro`, `search.astro`) on `WithCacheHint` helpers.
+- **Refactoring & Type Hygiene**:
+  - Removed unused `yoga-wasm-web` dependency, unused `getReadingTime` helper, duplicate `--color-content-link` declaration in `theme.css`, and all remaining `any` casts / `execCommand` deprecation hints (`astro check`: 0 errors, 0 warnings, 0 hints).
+  - Aligned `breeze-contact` version to `0.2.0` across `index.ts` and `plugin.ts`.
+
 ## [0.2.2] - 2026-12-20
 
 ### Added

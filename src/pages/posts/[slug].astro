@@ -1,12 +1,14 @@
 ---
 import {
 	getEmDashEntry,
-	getEmDashCollection,
-	getTermsForEntries,
 	getSeoMeta,
 	decodeSlug,
-	getSiteSettings,
+	getSiteSettingsWithCacheHint,
 } from "emdash";
+import {
+	computePostNavigationAndRelated,
+	fetchAllPublishedPostsForNav,
+} from "../../utils/post-navigation";
 import { Image, PortableText } from "emdash/ui";
 import Base from "../../layouts/Base.astro";
 import PreviewAudit from "../../plugins/preview-audit/PreviewAudit.astro";
@@ -59,18 +61,16 @@ async function fetchViewRankSlugs(currentSlug: string): Promise<string[]> {
 
 const [
 	{ entry: post, cacheHint, isPreview },
-	siteSettings,
-	{ entries: allPosts, cacheHint: allPostsCacheHint },
+	settingsResult,
+	{ entries: allPosts, cacheHints: allPostsCacheHints },
 	viewRankSlugs,
 ] = await Promise.all([
 	getEmDashEntry("posts", slug),
-	getSiteSettings(),
-	getEmDashCollection("posts", {
-		orderBy: { published_at: "desc" },
-		limit: 200,
-	}),
+	getSiteSettingsWithCacheHint(),
+	fetchAllPublishedPostsForNav(),
 	fetchViewRankSlugs(slug),
 ]);
+const siteSettings = settingsResult.data;
 
 if (!post) {
 	return Astro.rewrite("/404");
@@ -78,7 +78,10 @@ if (!post) {
 
 if (Astro.cache?.enabled) {
 	Astro.cache.set(cacheHint);
-	Astro.cache.set(allPostsCacheHint);
+	Astro.cache.set(settingsResult.cacheHint);
+	for (const hint of allPostsCacheHints) {
+		Astro.cache.set(hint);
+	}
 }
 
 // Get featured image URL for OG fallback
@@ -120,95 +123,14 @@ const categories = post.data.terms?.category ?? [];
 const primaryCategory = categories[0];
 const tags = post.data.terms?.tag ?? [];
 
-// Prev (older) and Next (newer) posts in chronological order
-const currentIndex = allPosts.findIndex((p) => p.id === post.id);
-const nextEntry = currentIndex > 0 ? allPosts[currentIndex - 1] : null;
-const prevEntry =
-	currentIndex >= 0 && currentIndex < allPosts.length - 1
-		? allPosts[currentIndex + 1]
-		: null;
-
-// Related posts: score candidates by shared tags (x10) + shared categories (x3),
-// keeping chronological order (newest first) as tie-breaker.
-const candidatePosts = allPosts.filter((p) => p.id !== post.id);
-const candidateIds = candidatePosts.map((p) => p.data.id);
-const [allCatsByEntry, allTagsByEntry] = await Promise.all([
-	getTermsForEntries("posts", candidateIds, "category"),
-	getTermsForEntries("posts", candidateIds, "tag"),
-]);
-
-const prevPostNav = prevEntry
-	? {
-			slug: prevEntry.id,
-			title: prevEntry.data.title || "記事",
-			image: prevEntry.data.featured_image,
-			category: allCatsByEntry.get(prevEntry.data.id)?.[0]?.label,
-		}
-	: null;
-const nextPostNav = nextEntry
-	? {
-			slug: nextEntry.id,
-			title: nextEntry.data.title || "記事",
-			image: nextEntry.data.featured_image,
-			category: allCatsByEntry.get(nextEntry.data.id)?.[0]?.label,
-		}
-	: null;
-
-const currentCatSlugs = new Set(categories.map((c) => c.slug));
-const currentTagSlugs = new Set(tags.map((t) => t.slug));
-
-const otherPostsWithTags = candidatePosts
-	.map((p, idx) => {
-		const pCats = allCatsByEntry.get(p.data.id) ?? [];
-		const pTags = allTagsByEntry.get(p.data.id) ?? [];
-		const tagMatches = pTags.filter((t) => currentTagSlugs.has(t.slug)).length;
-		const catMatches = pCats.filter((c) => currentCatSlugs.has(c.slug)).length;
-		const score = tagMatches * 10 + catMatches * 3;
-		return {
-			post: p,
-			score,
-			idx,
-			categories: pCats.map((c) => ({ slug: c.slug, label: c.label })),
-			tags: pTags.map((t) => ({ slug: t.slug, label: t.label })),
-		};
-	})
-	.sort((a, b) => b.score - a.score || a.idx - b.idx)
-	.slice(0, 3);
-
-// Popular posts: match ranked slugs from D1, falling back to remaining posts
-const candidateBySlug = new Map(candidatePosts.map((p) => [p.id, p]));
-const relatedSlugSet = new Set(otherPostsWithTags.map((item) => item.post.id));
-const popularCandidates: typeof candidatePosts = [];
-const seenPopular = new Set<string>();
-
-for (const rankedSlug of viewRankSlugs) {
-	const matched = candidateBySlug.get(rankedSlug);
-	if (matched && !seenPopular.has(matched.id)) {
-		popularCandidates.push(matched);
-		seenPopular.add(matched.id);
-		if (popularCandidates.length >= 3) break;
-	}
-}
-for (const fallbackPost of candidatePosts) {
-	if (popularCandidates.length >= 3) break;
-	if (!seenPopular.has(fallbackPost.id) && !relatedSlugSet.has(fallbackPost.id)) {
-		popularCandidates.push(fallbackPost);
-		seenPopular.add(fallbackPost.id);
-	}
-}
-for (const fallbackPost of candidatePosts) {
-	if (popularCandidates.length >= 3) break;
-	if (!seenPopular.has(fallbackPost.id)) {
-		popularCandidates.push(fallbackPost);
-		seenPopular.add(fallbackPost.id);
-	}
-}
-
-const popularPosts = popularCandidates.map((p) => ({
-	post: p,
-	categories: (allCatsByEntry.get(p.data.id) ?? []).map((c) => ({ slug: c.slug, label: c.label })),
-	tags: (allTagsByEntry.get(p.data.id) ?? []).map((t) => ({ slug: t.slug, label: t.label })),
-}));
+const { prevPostNav, nextPostNav, otherPostsWithTags, popularPosts } =
+	await computePostNavigationAndRelated({
+		allPosts,
+		currentPostId: post.id,
+		categories,
+		tags,
+		viewRankSlugs,
+	});
 
 const publishedAt = post.data.publishedAt ?? null;
 const updatedAt = post.data.updatedAt ?? null;

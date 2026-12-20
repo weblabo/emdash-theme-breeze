@@ -10,6 +10,7 @@ import {
 } from "emdash";
 import Base from "../layouts/Base.astro";
 import Breadcrumb from "../components/Breadcrumb.astro";
+import { fetchAllPublishedPostsForNav } from "../utils/post-navigation";
 
 const query = Astro.url.searchParams.get("q")?.trim() || "";
 const selectedCategory = Astro.url.searchParams.get("category")?.trim() || "";
@@ -27,12 +28,13 @@ const activeCategoryTerm =
 // When a category is selected, pre-fetch posts in that category so both FTS
 // filtering and Japanese partial-match fallback (or category-only browsing) work cleanly.
 const categoryPostsResult = activeCategoryTerm
-	? await getEmDashCollection("posts", {
-			where: { category: activeCategoryTerm.slug },
-			orderBy: { published_at: "desc" },
-			limit: 200,
-		})
+	? await fetchAllPublishedPostsForNav({ where: { category: activeCategoryTerm.slug } })
 	: null;
+if (Astro.cache?.enabled && categoryPostsResult) {
+	for (const hint of categoryPostsResult.cacheHints) {
+		Astro.cache.set(hint);
+	}
+}
 const categoryPosts = categoryPostsResult?.entries ?? [];
 const categoryPostKeys = new Set<string>();
 for (const p of categoryPosts) {

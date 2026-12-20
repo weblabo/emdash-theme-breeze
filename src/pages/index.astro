@@ -2,7 +2,7 @@
 import {
 	getEmDashCollection,
 	getTermsForEntries,
-	getSiteSettings,
+	getSiteSettingsWithCacheHint,
 } from "emdash";
 import HomeHero from "../components/HomeHero.astro";
 import Base from "../layouts/Base.astro";
@@ -15,7 +15,7 @@ const POSTS_PER_PAGE = 8;
 const [
 	{ entries: posts, cacheHint },
 	pickupResult,
-	settings,
+	settingsResult,
 ] = await Promise.all([
 	getEmDashCollection("posts", {
 		orderBy: { published_at: "desc" },
@@ -29,13 +29,14 @@ const [
 		entries: [] as Awaited<ReturnType<typeof getEmDashCollection<"posts">>>["entries"],
 		cacheHint: undefined,
 	})),
-	getSiteSettings(),
+	getSiteSettingsWithCacheHint(),
 ]);
-const { siteTitle, siteTagline } = resolveBlogSiteIdentity(settings);
+const { siteTitle, siteTagline } = resolveBlogSiteIdentity(settingsResult.data);
 
 if (Astro.cache?.enabled) {
 	Astro.cache.set(cacheHint);
 	if (pickupResult.cacheHint) Astro.cache.set(pickupResult.cacheHint);
+	Astro.cache.set(settingsResult.cacheHint);
 }
 
 const visiblePosts = posts.slice(0, POSTS_PER_PAGE);

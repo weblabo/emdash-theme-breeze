@@ -152,6 +152,8 @@ const regionLabel = cleanFilename || (language ? `Code: ${language}` : "Code");
 </div>
 
 <script>
+	import { copyTextToClipboard } from "../utils/clipboard";
+
 	document.querySelectorAll<HTMLButtonElement>("[data-code-copy]").forEach((btn) => {
 		if (btn.dataset.bound === "true") return;
 		btn.dataset.bound = "true";
@@ -162,18 +164,7 @@ const regionLabel = cleanFilename || (language ? `Code: ${language}` : "Code");
 			const text = btn.dataset.code ?? "";
 			if (!text) return;
 
-			try {
-				await navigator.clipboard.writeText(text);
-			} catch {
-				const textarea = document.createElement("textarea");
-				textarea.value = text;
-				textarea.style.position = "fixed";
-				textarea.style.opacity = "0";
-				document.body.appendChild(textarea);
-				textarea.select();
-				document.execCommand("copy");
-				textarea.remove();
-			}
+			await copyTextToClipboard(text);
 
 			const labelEl = btn.querySelector(".code-block__copy-text");
 			btn.classList.add("is-copied");

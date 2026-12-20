@@ -5,11 +5,17 @@ import { pluginId } from "./settings";
 
 type Finding = {label:string; rule:string; detail:string; selector?:string};
 type Row = {id?:number; collection:string; title:string; path:string; error?:string; violations?:number; review?:number; findings?:Finding[]};
-async function request(path:string, method="GET") {
+type AuditProgress = {
+    state?: { run?: string; started?: number; finished?: number; remaining: number; lease?: number };
+    counts?: { total: number; completed: number; failures?: number };
+    matched?: number;
+    rows?: Row[];
+};
+async function request<T>(path:string, method="GET"): Promise<T> {
     const response=await fetch("/_emdash/api/plugins/"+pluginId+"/"+path,{method,headers:{"X-EmDash-Request":"1"},cache:"no-store"});
     if (!response.ok) throw new Error("診断情報の取得に失敗しました ("+response.status+")");
-    const body = (await response.json()) as { data?: any } & Record<string, any>;
-    return body.data??body;
+    const body = (await response.json()) as { data?: T } & T;
+    return (body.data ?? body) as T;
 }
 function Details({row,run}:{row:Row; run?:string}) {
     const [items,setItems]=useState<Finding[]|undefined>(row.findings);
@@ -17,7 +23,7 @@ function Details({row,run}:{row:Row; run?:string}) {
     async function open(event:React.SyntheticEvent<HTMLDetailsElement>) {
         if (!event.currentTarget.open || items || !run) return;
         try {
-            const result=await request("findings?id="+row.id+"&run="+encodeURIComponent(run));
+            const result = await request<{ findings?: Finding[] }>("findings?id="+row.id+"&run="+encodeURIComponent(run));
             setItems(result.findings);
             setError("");
         } catch(err){setError(String(err));}
@@ -44,14 +50,14 @@ function BatchAudit() {
     const [filter,setFilter]=useState("all");
     const [revision,refresh]=useState(0);
     const [starting,setStarting]=useState(false);
-    const [data,setData]=useState<any>(null);
+    const [data,setData]=useState<AuditProgress | null>(null);
     const [error,setError]=useState("");
     useEffect(()=>{
         let active=true;
         let timer:ReturnType<typeof setTimeout>;
         async function poll(){
             try {
-                const next=await request("progress?page="+page+"&filter="+filter);
+                const next = await request<AuditProgress>("progress?page="+page+"&filter="+filter);
                 if (active) {setData(next);setError("");}
             } catch(err) {if(active)setError(String(err));}
             if(active)timer=setTimeout(poll,10000);
@@ -61,7 +67,7 @@ function BatchAudit() {
     },[page,filter,revision]);
     async function scan(){
         setStarting(true);
-        try {await request("start","POST");setPage(1);setData((old:any)=>({...old,state:{remaining:1}}));refresh(n=>n+1);}
+        try {await request<unknown>("start","POST");setPage(1);setData(old=>({...old,state:{remaining:1}}));refresh(n=>n+1);}
         catch(err){setError(String(err));}
         finally{setStarting(false);}
     }
@@ -70,12 +76,12 @@ function BatchAudit() {
     const oldFiltered=oldRows.filter(row=>filter==="all" || (!row.error && (filter==="none"?row.violations===0:filter==="review"?Number(row.review)>0:Number(row.violations)>0)));
     const total=data?.counts?.total || oldRows.length;
     const completed=data?.counts?.completed || oldRows.length;
-    const matched=data?.state?data.matched:oldFiltered.length;
+    const matched=data?.state?(data.matched ?? 0):oldFiltered.length;
     const pageCount=Math.max(1,Math.ceil(matched/50));
     const currentPage=Math.min(page,pageCount);
     const pageRows:Row[]=data?.state?data.rows??[]:oldFiltered.slice((page-1)*50,page*50);
-    const busy=starting || data?.state?.remaining>0;
-    const status=error || (data?.state ? (data.state.lease>Date.now()+180000?"月間利用枠で一時停止中":busy?"バックグラウンドで診断中":"診断完了")+" ・ "+completed+" / "+total+" 件 ・ 診断失敗 "+(data.counts?.failures??0)+" 件":legacy?.status||"");
+    const busy=starting || (data?.state?.remaining ?? 0)>0;
+    const status=error || (data?.state ? ((data.state.lease ?? 0)>Date.now()+180000?"月間利用枠で一時停止中":busy?"バックグラウンドで診断中":"診断完了")+" ・ "+completed+" / "+total+" 件 ・ 診断失敗 "+(data.counts?.failures??0)+" 件":legacy?.status||"");
 return <section className="plugin-admin audit-batch plugin-workspace">
 		<link rel="stylesheet" href="/preview-audit/admin-v1.css" />
 		<CheckHeader><div><h1>アクセシビリティ一括チェック</h1>
