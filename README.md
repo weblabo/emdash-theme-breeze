@@ -12,7 +12,7 @@ An editorial blog theme (**Breeze**) for [EmDash](https://github.com/emdash-cms/
 - **Blog Essentials**: Featured post hero carousel, numbered/cursor pagination, table of contents (TOC), related posts, popular posts (`_breeze_post_views`), category & tag archives, full-text search, RSS feed, Breadcrumb + JSON-LD, and dynamic OGP image generation
 - **AI Search Chatbot Widget**: Site-wide floating assistant powered by Cloudflare AI Search (`env.AI_SEARCH`), 40-char query limit, rate limiting, citation deduplication, and expandable panel
 - **Bundled Native Plugins** (`src/plugins/`):
-  - `breeze-blocks`: Callout, Link Card (OGP via `HTMLRewriter`), Gadget Card, Toggle block, Code block with Prism highlighting
+  - `breeze-blocks`: Callout, Link Card (OGP via `HTMLRewriter`), Toggle block, Code block with Prism highlighting
   - `breeze-contact`: Contact form builder with Cloudflare Turnstile verification and SMTP auto-reply
   - `breeze-link-checker`: Broken-link scanner & publish gate with whitelist and media cleanup
   - `breeze-preview-audit`: Batch accessibility audit (`axe-core`) and content list preview button column
@@ -20,7 +20,7 @@ An editorial blog theme (**Breeze**) for [EmDash](https://github.com/emdash-cms/
   - `breeze-x-autopost`: Automatic X (Twitter) posting via OAuth 2.0 PKCE on post publish, with priority hashtag settings and the `snsHashtags` editor preview/override widget
   - `breeze-bluesky-autopost`: Automatic Bluesky posting on post publish with rich-text facets, OGP card thumbnails, and priority hashtags
 
-> Optional plugins can be enabled or removed in `astro.config.mjs`. See [CHANGELOG.md](CHANGELOG.md) for release notes.
+> Optional plugins can be enabled or removed in `astro.config.mjs`. Site-specific native plugins can be placed in gitignored `src/plugins/local/index.mjs` (exporting `getLocalPlugins()`) and are loaded automatically when present. See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## Infrastructure
 

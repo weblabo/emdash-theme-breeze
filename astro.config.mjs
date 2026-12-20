@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import cloudflare from "@astrojs/cloudflare";
 import { cacheCloudflare } from "@astrojs/cloudflare/cache";
 import react from "@astrojs/react";
@@ -12,6 +14,11 @@ import { breezeLinkCheckerPlugin } from "./src/plugins/link-checker/index.ts";
 import { breezeXAutopostPlugin } from "./src/plugins/x-autopost/index.ts";
 import { breezeBlueskyAutopostPlugin } from "./src/plugins/bluesky-autopost/index.ts";
 import { breezeDashboardSummaryPlugin } from "./src/plugins/dashboard-summary/index.ts";
+
+const localPluginsEntry = new URL("./src/plugins/local/index.mjs", import.meta.url);
+const localPlugins = fs.existsSync(localPluginsEntry)
+	? ((await import(/* @vite-ignore */ pathToFileURL(fileURLToPath(localPluginsEntry)).href)).getLocalPlugins?.() ?? [])
+	: [];
 
 export default defineConfig({
 	output: "server",
@@ -65,6 +72,7 @@ export default defineConfig({
 				breezeLinkCheckerPlugin(),
 				previewAuditPlugin(),
 				breezeDashboardSummaryPlugin(),
+				...localPlugins,
 			],
 		}),
 	],

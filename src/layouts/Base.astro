@@ -121,20 +121,7 @@ const titleIncludesSiteName =
 	title.endsWith(` — ${siteTitle}`);
 const fullTitle = titleIncludesSiteName ? title : `${title} — ${siteTitle}`;
 
-const defaultCategories = [
-	{ slug: "news", label: "お知らせ" },
-	{ slug: "web", label: "Web制作" },
-	{ slug: "development", label: "アプリ開発" },
-	{ slug: "lgweb", label: "自治体サイト" },
-	{ slug: "game", label: "ゲーム" },
-	{ slug: "books", label: "書籍" },
-	{ slug: "gadget", label: "ガジェット" },
-	{ slug: "note", label: "雑記" },
-];
-const categories =
-	categoriesResult?.data && categoriesResult.data.length > 0
-		? categoriesResult.data
-		: defaultCategories;
+const categories = categoriesResult?.data ?? [];
 
 const footerMenuItems = footerMenuResult.data?.items ?? [
 	{ label: "このサイトについて", url: "/pages/about", target: undefined },

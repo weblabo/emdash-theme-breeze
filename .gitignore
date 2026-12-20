@@ -17,6 +17,8 @@ data.db-*
 wrangler.jsonc
 public/ads.txt
 public/google*.html
+# Local site-specific plugins (not distributed with the theme)
+src/plugins/local/
 .mcp.json
 security_best_practices_report.md
 THREAT-MODEL.md
