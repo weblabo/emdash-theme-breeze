@@ -6,7 +6,9 @@ const toPosixPath = (url: URL) => fileURLToPath(url).replace(/\\/g, "/");
 export function breezeBlocksPlugin(): PluginDescriptor {
 	return {
 		id: "breeze-blocks",
-		version: "0.1.0",
+		displayName: "Breeze 汎用ブロック",
+		description: "収録ブロック: コールアウト / リンクカード / 折りたたみ",
+		version: "0.2.0",
 		format: "native",
 		entrypoint: toPosixPath(new URL("./registry.ts", import.meta.url)),
 		componentsEntry: toPosixPath(new URL("./components.ts", import.meta.url)),

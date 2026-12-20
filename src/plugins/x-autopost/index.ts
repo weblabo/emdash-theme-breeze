@@ -7,6 +7,7 @@ export function breezeXAutopostPlugin(): PluginDescriptor {
 	return {
 		id: "breeze-x-autopost",
 		displayName: "X自動投稿",
+		description: "記事公開時に X（旧 Twitter）へ自動でポストします。",
 		version: "0.1.0",
 		format: "native",
 		entrypoint: toPosixPath(new URL("./plugin.ts", import.meta.url)),

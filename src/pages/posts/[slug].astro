@@ -17,8 +17,6 @@ import PostNav from "../../components/PostNav.astro";
 import CodeBlock from "../../components/CodeBlock.astro";
 import FileBlock from "../../components/FileBlock.astro";
 import CalloutBlock from "../../components/CalloutBlock.astro";
-import CharacterBuildBlock from "../../components/CharacterBuildBlock.astro";
-import CharacterHeaderBlock from "../../components/CharacterHeaderBlock.astro";
 import TableBlock from "../../components/TableBlock.astro";
 import LinkMark from "../../components/LinkMark.astro";
 import Lightbox from "../../components/Lightbox.astro";
@@ -269,7 +267,11 @@ const blogPostingJsonLd = {
 		name: siteTitle,
 		logo: {
 			"@type": "ImageObject",
-			url: `${Astro.url.origin}/favicon-192.avif`,
+			url: siteSettings?.favicon?.url
+				? siteSettings.favicon.url.startsWith("http")
+					? siteSettings.favicon.url
+					: `${Astro.url.origin}${siteSettings.favicon.url}`
+				: `${Astro.url.origin}/favicon.png`,
 		},
 	},
 	...(primaryCategory ? { articleSection: primaryCategory.label } : {}),
@@ -425,8 +427,6 @@ const blogPostingJsonLd = {
 									file: FileBlock,
 									callout: CalloutBlock,
 									table: TableBlock,
-									characterHeader: CharacterHeaderBlock,
-									characterBuild: CharacterBuildBlock,
 								},
 								mark: { link: LinkMark },
 							}}

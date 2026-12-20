@@ -16,9 +16,9 @@ export const GET: APIRoute = async () => {
 		theme_color: "#18181b",
 		icons: [
 			{
-				src: "/favicon-192.avif",
-				sizes: "192x192",
-				type: "image/avif",
+				src: "/favicon.png",
+				sizes: "512x512",
+				type: "image/png",
 			},
 			{
 				src: "/apple-touch-icon.png",

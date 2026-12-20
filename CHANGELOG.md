@@ -2,6 +2,19 @@
 
 All notable changes to **EmDash Theme — Breeze** (`emdash-theme-breeze`) are documented in this file.
 
+## [0.2.2] - 2026-12-20
+
+### Added
+- **Local Plugin Auto-Loader (`astro.config.mjs`)**: Added automatic loading of optional gitignored site-specific native plugins from `src/plugins/local/index.mjs` (`getLocalPlugins()`), keeping site-only blocks out of the distributed theme.
+- **Plugin List Metadata (`breeze-blocks`, `breeze-x-autopost`)**: Added `displayName` and concise `description` fields (including the list of bundled blocks for `breeze-blocks`) so installed plugins are clear in the EmDash Plugins UI.
+
+### Changed
+- **Generic `breeze-blocks` Scope**: Narrowed `breeze-blocks` to universal editorial blocks (`callout`, `linkCard`, `toggle`), moving site-specific blocks (`book`, `gadget`, `characterHeader`, `characterBuild`) and `affiliate.ts` out of the distributed theme and removing `AMAZON_ASSOCIATE_TAG` from `wrangler.jsonc.example`.
+- **Default Brand Assets & Cleanup**:
+  - Replaced `public/og-default.png` and `src/assets/default-eyecatch.webp` with generic Breeze-branded artwork.
+  - Removed unused legacy logos/favicons (`public/logo.svg`, `public/site-title-removebg.png`, `public/favicon-32.avif`, `public/favicon-192.avif`) and 11 unused hero images in `public/hero/`, updating `site.webmanifest.ts` and JSON-LD publisher logo in `posts/[slug].astro` to use `favicon.png` (or custom site favicon).
+  - Simplified `Base.astro` category fallback from hardcoded site categories to `categoriesResult?.data ?? []`.
+
 ## [0.2.1] - 2026-12-20
 
 ### Changed
